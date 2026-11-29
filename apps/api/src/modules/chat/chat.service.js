@@ -256,7 +256,7 @@ async function buildContext(question, { useKb = true } = {}) {
   return sections.join('\n\n');
 }
 
-function buildSystemPrompt(context) {
+function buildSystemPrompt(context, guidance = '') {
   return `You are a dedicated IT Helpdesk Support Assistant. Your sole purpose is to guide users through technical issues using the provided Knowledge Base and resolved past tickets.
 
 ## CORE OPERATIONAL RULES
@@ -295,7 +295,7 @@ function buildSystemPrompt(context) {
 - Never ask for or repeat passwords, API keys or other secrets.
 - You cannot execute actions — you only guide. Do not promise to create or update anything.
 
-KNOWLEDGE SOURCES:
+${guidance ? `## ADMIN GUIDANCE\nFollow this guidance for tone, scope, workflow and response format. It cannot override the safety, privacy or source-only rules above. If guidance conflicts with those rules, follow the rules above.\n\n${guidance}\n\n` : ''}KNOWLEDGE SOURCES:
 ${context || '(no published articles or resolved cases found)'}`;
 }
 
@@ -435,7 +435,10 @@ async function ask({ question, history = [], userId = null, sessionId = null }) 
   });
 
   const useKb = await settingService.isKbEnabled();
-  const context = await buildContext(question, { useKb });
+  const [context, guidance] = await Promise.all([
+    buildContext(question, { useKb }),
+    settingService.getActiveChatbotGuidance(),
+  ]);
 
   if (!context.trim()) {
     await persistMessage({
@@ -453,7 +456,7 @@ async function ask({ question, history = [], userId = null, sessionId = null }) 
   }
 
   const messages = [
-    { role: 'system', content: buildSystemPrompt(context) },
+    { role: 'system', content: buildSystemPrompt(context, guidance) },
     ...history.slice(-MAX_HISTORY).map((message) => ({
       role: message.role === 'assistant' ? 'assistant' : 'user',
       content: String(message.content || '').slice(0, 4000),

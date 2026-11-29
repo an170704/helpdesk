@@ -19,6 +19,11 @@ const routes = [
         component: () => import('../views/user/ProfileView.vue'),
       },
       {
+        path: 'inbox',
+        name: 'inbox',
+        component: () => import('../views/InboxView.vue'),
+      },
+      {
         path: 'home',
         name: 'home',
         component: () => import('../views/user/HomeView.vue'),
@@ -100,6 +105,12 @@ const routes = [
         path: 'settings/auto-assignment',
         name: 'settings-auto-assignment',
         component: () => import('../views/admin/AutoAssignmentSettingsView.vue'),
+        meta: { roles: ['admin'] },
+      },
+      {
+        path: 'settings/email',
+        name: 'settings-email',
+        component: () => import('../views/admin/EmailSettingsView.vue'),
         meta: { roles: ['admin'] },
       },
       {

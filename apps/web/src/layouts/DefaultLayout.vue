@@ -1,12 +1,21 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import NotificationBell from '../components/NotificationBell.vue'
+import { useInboxStore } from '../stores/inbox'
 import ChatWidget from '../components/ChatWidget.vue'
 
 const auth = useAuthStore()
+const inboxStore = useInboxStore()
 const router = useRouter()
+let unreadTimer = null
+
+onMounted(() => {
+  inboxStore.refresh()
+  unreadTimer = setInterval(() => inboxStore.refresh(), 30000)
+})
+
+onUnmounted(() => clearInterval(unreadTimer))
 
 const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
@@ -24,6 +33,7 @@ const ICONS = {
   headset: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  mail: '<path d="M4 4h16v16H4z"/><path d="m22 6-10 7L2 6"/>',
 }
 
 const sections = computed(() => {
@@ -33,6 +43,7 @@ const sections = computed(() => {
         title: 'Main',
         items: [
           { label: 'Dashboard', to: '/dashboard', icon: 'chart' },
+          { label: 'Inbox', to: '/inbox', icon: 'mail', badge: inboxStore.unread },
           { label: 'Tickets', to: '/admin', icon: 'queue' },
         ],
       },
@@ -56,6 +67,7 @@ const sections = computed(() => {
         title: 'Main',
         items: [
           { label: 'Assigned Tickets', to: '/assigned', icon: 'assigned' },
+          { label: 'Inbox', to: '/inbox', icon: 'mail', badge: inboxStore.unread },
           { label: 'My profile', to: '/profile', icon: 'user' },
         ],
       },
@@ -74,6 +86,7 @@ const sections = computed(() => {
       title: 'Main',
       items: [
         { label: 'Home', to: '/home', icon: 'home' },
+        { label: 'Inbox', to: '/inbox', icon: 'mail', badge: inboxStore.unread },
         { label: 'My Tickets', to: '/tickets', icon: 'ticket' },
         { label: 'New Ticket', to: '/tickets/new', icon: 'plus' },
         { label: 'My profile', to: '/profile', icon: 'user' },
@@ -107,6 +120,7 @@ function handleLogout() {
             <router-link v-if="!item.soon" :to="item.to" class="nav-item">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS[item.icon]"></svg>
               <span>{{ item.label }}</span>
+              <span v-if="item.badge" class="nav-badge">{{ item.badge > 99 ? '99+' : item.badge }}</span>
             </router-link>
 
             <span v-else class="nav-item nav-item-soon">
@@ -119,8 +133,6 @@ function handleLogout() {
       </nav>
 
       <div class="sidebar-footer">
-        <NotificationBell />
-
         <button class="btn btn-ghost btn-small logout-btn" @click="handleLogout">Logout</button>
       </div>
     </aside>

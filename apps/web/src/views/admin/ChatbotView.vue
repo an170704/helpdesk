@@ -1,6 +1,13 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
-import { getChatbotSettings, saveChatbotSettings, testChatbot } from '../../api/settings'
+import {
+  deleteChatbotDocument,
+  getChatbotSettings,
+  saveChatbotSettings,
+  testChatbot,
+  toggleChatbotDocument,
+  uploadChatbotDocument,
+} from '../../api/settings'
 
 const PROVIDER_PRESETS = {
   gemini: {
@@ -53,6 +60,11 @@ const model = ref('')
 const apiKey = ref('')
 const enabled = ref(true)
 const useKb = ref(true)
+const guidance = ref('')
+const documents = ref([])
+const savingGuidance = ref(false)
+const uploadingDocument = ref(false)
+const documentError = ref('')
 
 let noticeTimer = null
 
@@ -81,6 +93,8 @@ async function load() {
     model.value = settings.value.model
     enabled.value = settings.value.enabled !== false
     useKb.value = settings.value.useKb !== false
+    guidance.value = settings.value.guidance || ''
+    documents.value = settings.value.documents || []
   } catch (err) {
     error.value = err.response?.data?.message || 'Failed to load settings'
   } finally {
@@ -97,6 +111,7 @@ async function save() {
       model: model.value.trim(),
       enabled: enabled.value,
       use_kb: useKb.value,
+      guidance: guidance.value,
       ...(apiKey.value.trim() && { api_key: apiKey.value.trim() }),
     })
     apiKey.value = ''
@@ -106,6 +121,69 @@ async function save() {
     showNotice(err.response?.data?.message || 'Could not save', 'error')
   } finally {
     saving.value = false
+  }
+}
+
+async function saveGuidance() {
+  savingGuidance.value = true
+  documentError.value = ''
+  try {
+    await saveChatbotSettings({ guidance: guidance.value })
+    showNotice('Admin guidance saved')
+  } catch (err) {
+    documentError.value = err.response?.data?.message || 'Could not save admin guidance'
+  } finally {
+    savingGuidance.value = false
+  }
+}
+
+async function onGuidanceFile(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+
+  documentError.value = ''
+  if (!/\.(txt|md)$/i.test(file.name)) {
+    documentError.value = 'Only .txt and .md files are supported'
+    return
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    documentError.value = 'File must be 2 MB or smaller'
+    return
+  }
+
+  uploadingDocument.value = true
+  try {
+    const content = await file.text()
+    const document = await uploadChatbotDocument({ filename: file.name, content })
+    documents.value.unshift(document)
+    showNotice(`Uploaded ${document.filename}`)
+  } catch (err) {
+    documentError.value = err.response?.data?.message || 'Could not upload the guidance file'
+  } finally {
+    uploadingDocument.value = false
+  }
+}
+
+async function toggleDocument(document) {
+  documentError.value = ''
+  try {
+    const updated = await toggleChatbotDocument(document.id, !document.is_active)
+    Object.assign(document, updated)
+  } catch (err) {
+    documentError.value = err.response?.data?.message || 'Could not update the document'
+  }
+}
+
+async function removeDocument(document) {
+  if (!window.confirm(`Delete ${document.filename}?`)) return
+  documentError.value = ''
+  try {
+    await deleteChatbotDocument(document.id)
+    documents.value = documents.value.filter((item) => item.id !== document.id)
+    showNotice(`Deleted ${document.filename}`)
+  } catch (err) {
+    documentError.value = err.response?.data?.message || 'Could not delete the document'
   }
 }
 
@@ -158,6 +236,53 @@ onMounted(load)
         <input v-model="useKb" type="checkbox" />
         Use the Knowledge Base (turn off to answer only from resolved tickets)
       </label>
+
+      <div class="admin-guidance">
+        <div class="admin-guidance-head">
+          <div>
+            <h3>Admin guidance</h3>
+            <p class="muted small">
+              Extra instructions for HelpBot: tone, scope, mandatory workflow or escalation wording.
+              Uploaded .txt/.md files are treated as additional admin guidance.
+            </p>
+          </div>
+          <label class="btn btn-ghost btn-small file-upload">
+            {{ uploadingDocument ? 'Uploading...' : 'Upload .txt/.md' }}
+            <input type="file" accept=".txt,.md,text/plain,text/markdown" :disabled="uploadingDocument" @change="onGuidanceFile" />
+          </label>
+        </div>
+
+        <textarea
+          v-model="guidance"
+          rows="5"
+          maxlength="5000"
+          placeholder="e.g. Always answer in a concise, professional tone. For VPN issues, ask for the error code before suggesting steps."
+        ></textarea>
+
+        <div class="row form-actions">
+          <button class="btn btn-small" type="button" :disabled="savingGuidance" @click="saveGuidance">
+            {{ savingGuidance ? 'Saving...' : 'Save guidance' }}
+          </button>
+          <span class="muted small">{{ guidance.length }}/5000 characters</span>
+        </div>
+
+        <p v-if="documentError" class="error">{{ documentError }}</p>
+
+        <ul v-if="documents.length" class="guidance-documents">
+          <li v-for="document in documents" :key="document.id">
+            <label class="checkbox-row">
+              <input type="checkbox" :checked="document.is_active" @change="toggleDocument(document)" />
+              <span>{{ document.filename }}</span>
+            </label>
+            <span class="muted small">{{ document.content.length }} chars</span>
+            <button class="icon-btn icon-btn-danger" type="button" title="Delete file" @click="removeDocument(document)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </li>
+        </ul>
+      </div>
 
       <label for="provider">Provider</label>
       <select id="provider" v-model="provider">

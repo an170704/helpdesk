@@ -8,6 +8,7 @@ router.use(authenticate);
 
 router.get('/me', userController.getMe);
 router.patch('/me', userController.updateMe);
+router.get('/directory', userController.getDirectory);
 
 router.use(requireRole('admin'));
 

@@ -132,16 +132,29 @@ CREATE INDEX idx_attachments_ticket ON ticket_attachments(ticket_id);
 
 -- 10. NOTIFICATIONS
 CREATE TABLE notifications (
-  id         SERIAL PRIMARY KEY,
-  user_id    INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  type       VARCHAR(30) NOT NULL,
-  ticket_id  INT REFERENCES tickets(id) ON DELETE CASCADE,
-  message    TEXT NOT NULL,
-  is_read    BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  id            SERIAL PRIMARY KEY,
+  user_id       INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type          VARCHAR(30) NOT NULL,
+  ticket_id     INT REFERENCES tickets(id) ON DELETE CASCADE,
+  message       TEXT NOT NULL,
+  is_read       BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sender_id     INT REFERENCES users(id) ON DELETE SET NULL,
+  subject       VARCHAR(255),
+  folder        VARCHAR(20) NOT NULL DEFAULT 'inbox'
+                CHECK (folder IN ('inbox', 'sent', 'archive', 'spam', 'trash')),
+  is_starred    BOOLEAN NOT NULL DEFAULT FALSE,
+  thread_id     INT REFERENCES notifications(id) ON DELETE SET NULL,
+  in_reply_to   INT REFERENCES notifications(id) ON DELETE SET NULL,
+  recipient_ids INT[] NOT NULL DEFAULT '{}',
+  cc_ids        INT[] NOT NULL DEFAULT '{}',
+  bcc_ids       INT[] NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX idx_notifications_user ON notifications(user_id, is_read);
+CREATE INDEX idx_notifications_folder ON notifications (user_id, folder, created_at DESC, id DESC);
+CREATE INDEX idx_notifications_starred ON notifications (user_id, is_starred);
+CREATE INDEX idx_notifications_thread ON notifications (thread_id);
 
 -- 11. SETTINGS (key-value app configuration, e.g. chatbot API key)
 CREATE TABLE settings (
@@ -173,3 +186,58 @@ CREATE TABLE chat_messages (
 
 CREATE INDEX idx_chat_messages_session ON chat_messages(session_id, created_at, id);
 CREATE INDEX idx_chat_messages_user ON chat_messages(user_id, created_at DESC);
+
+-- 14. ADMIN GUIDANCE DOCUMENTS FOR HELP_BOT
+CREATE TABLE chatbot_documents (
+  id          SERIAL PRIMARY KEY,
+  filename    VARCHAR(255) NOT NULL,
+  content     TEXT NOT NULL,
+  is_active   BOOLEAN NOT NULL DEFAULT TRUE,
+  uploaded_by INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_chatbot_documents_active ON chatbot_documents (is_active);
+
+-- 15. OUTBOUND EMAIL QUEUE/LOG
+CREATE TABLE email_outbox (
+  id              SERIAL PRIMARY KEY,
+  notification_id INT REFERENCES notifications(id) ON DELETE SET NULL,
+  ticket_id       INT REFERENCES tickets(id) ON DELETE SET NULL,
+  to_email        VARCHAR(255) NOT NULL,
+  subject         VARCHAR(255) NOT NULL,
+  html            TEXT NOT NULL,
+  text_body       TEXT,
+  reply_to        VARCHAR(255),
+  message_id      VARCHAR(255) NOT NULL UNIQUE,
+  status          VARCHAR(20) NOT NULL DEFAULT 'pending'
+                  CHECK (status IN ('pending', 'sent', 'failed')),
+  attempts        INT NOT NULL DEFAULT 0,
+  last_error      TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sent_at         TIMESTAMPTZ
+);
+
+CREATE INDEX idx_email_outbox_status ON email_outbox (status, created_at);
+CREATE INDEX idx_email_outbox_ticket ON email_outbox (ticket_id);
+
+-- 16. INBOUND EMAIL LOG (reply-by-email)
+CREATE TABLE email_inbound (
+  id            SERIAL PRIMARY KEY,
+  external_id   VARCHAR(255) NOT NULL UNIQUE,
+  message_id    VARCHAR(255),
+  from_email    VARCHAR(255) NOT NULL,
+  subject       VARCHAR(500),
+  ticket_id     INT REFERENCES tickets(id) ON DELETE SET NULL,
+  comment_id    INT REFERENCES ticket_comments(id) ON DELETE SET NULL,
+  status        VARCHAR(20) NOT NULL DEFAULT 'processed'
+                CHECK (status IN ('processed', 'rejected', 'ignored')),
+  reason        TEXT,
+  body          TEXT,
+  received_at   TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_email_inbound_ticket ON email_inbound (ticket_id);
+CREATE INDEX idx_email_inbound_created ON email_inbound (created_at DESC, id DESC);

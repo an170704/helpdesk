@@ -4,6 +4,7 @@ import { onMounted, onUnmounted } from 'vue'
 defineProps({
   open: { type: Boolean, default: false },
   title: { type: String, default: '' },
+  wide: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['close'])
@@ -20,7 +21,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   <Teleport to="body">
     <Transition name="modal">
       <div v-if="open" class="modal-overlay" @click.self="emit('close')">
-        <div class="modal">
+        <div class="modal" :class="{ 'modal-wide': wide }">
           <div class="modal-head">
             <h2>{{ title }}</h2>
             <button class="icon-btn" title="Close" @click="emit('close')">

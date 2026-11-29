@@ -211,4 +211,8 @@ async function listTechnicians(req, res) {
   res.json({ technicians });
 }
 
-module.exports = { listUsers, getUser, getMe, updateMe, getUserOverview, createUser, updateUser, resetPassword, listTechnicians };
+async function getDirectory(req, res) {
+  res.json({ users: await userService.findDirectory() });
+}
+
+module.exports = { listUsers, getUser, getMe, updateMe, getUserOverview, createUser, updateUser, resetPassword, listTechnicians, getDirectory };

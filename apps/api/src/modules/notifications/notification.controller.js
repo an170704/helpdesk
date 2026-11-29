@@ -6,6 +6,23 @@ async function listNotifications(req, res) {
   res.json(result);
 }
 
+async function getInbox(req, res) {
+  res.json(await notificationService.findInbox(req.user.id));
+}
+
+async function getUnreadCount(req, res) {
+  res.json({ unread: await notificationService.getUnreadCount(req.user.id) });
+}
+
+async function markThreadRead(req, res) {
+  const ticketId = Number(req.body?.ticketId);
+  if (!Number.isInteger(ticketId) || ticketId < 1) {
+    throw new AppError(400, 'Invalid ticket ID');
+  }
+  await notificationService.markThreadRead(req.user.id, ticketId);
+  res.json({ message: 'Thread marked as read' });
+}
+
 async function markRead(req, res) {
   const { id } = req.params;
   if (!/^\d+$/.test(id)) {
@@ -36,4 +53,13 @@ async function clearNotifications(req, res) {
   res.status(204).end();
 }
 
-module.exports = { listNotifications, markRead, markAllRead, deleteNotification, clearNotifications };
+module.exports = {
+  listNotifications,
+  getInbox,
+  getUnreadCount,
+  markThreadRead,
+  markRead,
+  markAllRead,
+  deleteNotification,
+  clearNotifications,
+};

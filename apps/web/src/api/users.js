@@ -12,6 +12,10 @@ export function getTechnicians() {
   return api.get('/users/technicians').then((res) => res.data.technicians)
 }
 
+export function getDirectory() {
+  return api.get('/users/directory').then((res) => res.data.users)
+}
+
 export function getUsers() {
   return api.get('/users').then((res) => res.data.users)
 }

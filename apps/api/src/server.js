@@ -1,9 +1,13 @@
 require('dotenv').config();
 const app = require('./app');
 const ticketService = require('./modules/tickets/ticket.service');
+const emailService = require('./modules/email/email.service');
+const inboundService = require('./modules/email/inbound.service');
 
 const PORT = process.env.PORT || 3000;
 const ESCALATION_INTERVAL_MS = 5 * 60 * 1000;
+const EMAIL_INTERVAL_MS = 15 * 1000;
+const INBOUND_INTERVAL_MS = 20 * 1000;
 
 app.listen(PORT, () => {
   console.log(`API running at http://localhost:${PORT}`);
@@ -23,3 +27,33 @@ async function runOverdueEscalation() {
 // Catch tickets that became overdue while the server was idle, then poll periodically.
 setTimeout(runOverdueEscalation, 15000);
 setInterval(runOverdueEscalation, ESCALATION_INTERVAL_MS);
+
+async function runEmailQueue() {
+  try {
+    const result = await emailService.processOutbox(20);
+    if (result.sent || result.failed) {
+      console.log(`Email queue: ${result.sent} sent, ${result.failed} failed`);
+    }
+  } catch (err) {
+    console.error('Email queue failed:', err.message);
+  }
+}
+
+setTimeout(runEmailQueue, 5000);
+setInterval(runEmailQueue, EMAIL_INTERVAL_MS);
+
+async function runEmailInbound() {
+  try {
+    const result = await inboundService.processInbound(50);
+    if (result.processed || result.rejected || result.ignored) {
+      console.log(
+        `Email inbound: ${result.processed} replies, ${result.rejected} rejected, ${result.ignored} ignored`
+      );
+    }
+  } catch (err) {
+    console.error('Email inbound failed:', err.message);
+  }
+}
+
+setTimeout(runEmailInbound, 8000);
+setInterval(runEmailInbound, INBOUND_INTERVAL_MS);

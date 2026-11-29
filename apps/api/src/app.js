@@ -16,6 +16,7 @@ const feedbackRoutes = require('./modules/feedback/feedback.routes');
 const uploadRoutes = require('./modules/uploads/upload.routes');
 const categoryRoutes = require('./modules/categories/category.routes');
 const chatRoutes = require('./modules/chat/chat.routes');
+const mailRoutes = require('./modules/mail/mail.routes');
 
 const app = express();
 
@@ -47,6 +48,7 @@ app.use('/api/settings', settingRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/mail', mailRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: 'Resource not found' });

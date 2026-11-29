@@ -1,9 +1,11 @@
 const AppError = require('../../utils/AppError');
 const pool = require('../../config/db');
 const businessHours = require('../../utils/businessHours');
+const emailService = require('../email/email.service');
+const inboundService = require('../email/inbound.service');
 const settingService = require('./setting.service');
 
-const { PROVIDERS, KEY_PROVIDER, KEY_BASE_URL, KEY_MODEL, KEY_API_KEY, KEY_CHATBOT_ENABLED, KEY_CHATBOT_USE_KB, KEY_DEFAULT_BUSINESS_HOURS, KEY_DEFAULT_MAX_OPEN_TICKETS } = settingService;
+const { PROVIDERS, KEY_PROVIDER, KEY_BASE_URL, KEY_MODEL, KEY_API_KEY, KEY_CHATBOT_ENABLED, KEY_CHATBOT_USE_KB, KEY_CHATBOT_GUIDANCE, KEY_DEFAULT_BUSINESS_HOURS, KEY_DEFAULT_MAX_OPEN_TICKETS } = settingService;
 
 const DEFAULT_MAX_OPEN_TICKETS = 5;
 
@@ -16,6 +18,10 @@ async function getChatbot(req, res) {
   const config = await settingService.getChatbotConfig();
   const enabled = await settingService.isChatbotEnabled();
   const useKb = await settingService.isKbEnabled();
+  const [guidance, documents] = await Promise.all([
+    settingService.getChatbotGuidance(),
+    settingService.listChatbotDocuments(),
+  ]);
 
   res.json({
     settings: {
@@ -26,12 +32,14 @@ async function getChatbot(req, res) {
       apiKeyMasked: maskKey(config.apiKey),
       enabled,
       useKb,
+      guidance,
+      documents,
     },
   });
 }
 
 async function updateChatbot(req, res) {
-  const { provider, base_url, model, api_key, enabled, use_kb } = req.body || {};
+  const { provider, base_url, model, api_key, enabled, use_kb, guidance } = req.body || {};
 
   if (enabled !== undefined) {
     if (typeof enabled !== 'boolean') {
@@ -45,6 +53,13 @@ async function updateChatbot(req, res) {
       throw new AppError(400, 'use_kb must be a boolean');
     }
     await settingService.setValue(KEY_CHATBOT_USE_KB, use_kb ? 'true' : 'false');
+  }
+
+  if (guidance !== undefined) {
+    if (typeof guidance !== 'string' || guidance.length > 5000) {
+      throw new AppError(400, 'guidance must be a string up to 5000 characters');
+    }
+    await settingService.setValue(KEY_CHATBOT_GUIDANCE, guidance.trim());
   }
 
   if (provider !== undefined) {
@@ -133,6 +148,190 @@ async function updateGeneral(req, res) {
   res.json(await readGeneralSettings());
 }
 
+function validateDocumentId(id) {
+  if (!/^\d+$/.test(id)) {
+    throw new AppError(400, 'Invalid document ID');
+  }
+}
+
+async function getEmail(req, res) {
+  res.json(await getEmailConfigPublic());
+}
+
+async function updateEmail(req, res) {
+  const { enabled, host, port, user, password, from, inboundEnabled, mailpitUrl } = req.body || {};
+
+  if (enabled !== undefined) {
+    if (typeof enabled !== 'boolean') throw new AppError(400, 'enabled must be a boolean');
+    await settingService.setValue(settingService.KEY_EMAIL_ENABLED, enabled ? 'true' : 'false');
+  }
+  if (host !== undefined) {
+    if (typeof host !== 'string' || host.length > 255) throw new AppError(400, 'Invalid SMTP host');
+    await settingService.setValue(settingService.KEY_SMTP_HOST, host.trim());
+  }
+  if (port !== undefined) {
+    const value = Number(port);
+    if (!Number.isInteger(value) || value < 1 || value > 65535) {
+      throw new AppError(400, 'SMTP port must be between 1 and 65535');
+    }
+    await settingService.setValue(settingService.KEY_SMTP_PORT, String(value));
+  }
+  if (user !== undefined) {
+    if (typeof user !== 'string' || user.length > 255) throw new AppError(400, 'Invalid SMTP user');
+    await settingService.setValue(settingService.KEY_SMTP_USER, user.trim());
+  }
+  if (password !== undefined) {
+    if (typeof password !== 'string') throw new AppError(400, 'Invalid SMTP password');
+    if (password) await settingService.setValue(settingService.KEY_SMTP_PASSWORD, password);
+    else await settingService.remove(settingService.KEY_SMTP_PASSWORD);
+  }
+  if (from !== undefined) {
+    if (typeof from !== 'string' || from.length > 255) throw new AppError(400, 'Invalid sender address');
+    await settingService.setValue(settingService.KEY_SMTP_FROM, from.trim());
+  }
+  if (inboundEnabled !== undefined) {
+    if (typeof inboundEnabled !== 'boolean') throw new AppError(400, 'inboundEnabled must be a boolean');
+    await settingService.setValue(settingService.KEY_EMAIL_INBOUND_ENABLED, inboundEnabled ? 'true' : 'false');
+  }
+  if (mailpitUrl !== undefined) {
+    if (typeof mailpitUrl !== 'string' || mailpitUrl.length > 255 || !/^https?:\/\//i.test(mailpitUrl.trim())) {
+      throw new AppError(400, 'Mailpit URL must start with http:// or https://');
+    }
+    await settingService.setValue(settingService.KEY_MAILPIT_URL, mailpitUrl.trim().replace(/\/+$/, ''));
+  }
+
+  res.json(await getEmailConfigPublic());
+}
+
+async function getEmailConfigPublic() {
+  const config = await settingService.getEmailConfig();
+  return {
+    email: {
+      enabled: config.enabled,
+      host: config.host,
+      port: config.port,
+      user: config.user,
+      from: config.from,
+      passwordSet: !!config.password,
+      passwordMasked: maskKey(config.password),
+      inboundEnabled: config.inboundEnabled,
+      mailpitUrl: config.mailpitUrl,
+    },
+  };
+}
+
+async function testEmail(req, res) {
+  const to = req.body?.to ? String(req.body.to).trim() : '';
+
+  try {
+    const result = await emailService.sendTestEmail({ to });
+    res.json({ ok: true, message: `Test email sent to ${result.to}`, to: result.to });
+  } catch (err) {
+    res.json({ ok: false, message: err.message || 'Could not send test email' });
+  }
+}
+
+async function listEmailOutbox(req, res) {
+  const requested = Number(req.query.limit);
+  const limit = Number.isInteger(requested) && requested > 0 ? Math.min(requested, 200) : 50;
+  res.json({ emails: await emailService.listOutbox(limit) });
+}
+
+async function processEmailQueue(req, res) {
+  res.json(await emailService.processOutbox(50));
+}
+
+async function retryEmail(req, res) {
+  const { id } = req.params;
+  if (!/^\d+$/.test(id)) throw new AppError(400, 'Invalid email ID');
+  const email = await emailService.retryEmail(id);
+  if (!email) throw new AppError(404, 'Email not found');
+  res.json({ email });
+}
+
+async function getEmailOutboxItem(req, res) {
+  const { id } = req.params;
+  if (!/^\d+$/.test(id)) throw new AppError(400, 'Invalid email ID');
+  const email = await emailService.getOutboxEmail(id);
+  if (!email) throw new AppError(404, 'Email not found');
+  res.json({ email });
+}
+
+async function getEmailInboundItem(req, res) {
+  const { id } = req.params;
+  if (!/^\d+$/.test(id)) throw new AppError(400, 'Invalid email ID');
+  const email = await inboundService.getInboundEmail(id);
+  if (!email) throw new AppError(404, 'Email not found');
+  res.json({ email });
+}
+
+async function listEmailInbound(req, res) {
+  const requested = Number(req.query.limit);
+  const limit = Number.isInteger(requested) && requested > 0 ? Math.min(requested, 200) : 50;
+  res.json({ emails: await inboundService.listInbound(limit) });
+}
+
+async function processEmailInbound(req, res) {
+  try {
+    res.json(await inboundService.processInbound(100));
+  } catch (err) {
+    res.json({ processed: 0, rejected: 0, ignored: 0, error: err.message || 'Could not poll the inbox' });
+  }
+}
+
+async function createChatbotDocument(req, res) {
+  const { filename, content } = req.body || {};
+  const name = typeof filename === 'string' ? filename.trim() : '';
+  const text = typeof content === 'string' ? content.trim() : '';
+
+  if (!name || name.length > 255) {
+    throw new AppError(400, 'filename is required (max 255 characters)');
+  }
+  if (!/\.(txt|md)$/i.test(name)) {
+    throw new AppError(400, 'Only .txt and .md files are supported');
+  }
+  if (!text) {
+    throw new AppError(400, 'File content is empty');
+  }
+  if (text.length > 20000) {
+    throw new AppError(400, 'File content must not exceed 20000 characters');
+  }
+
+  const document = await settingService.createChatbotDocument({
+    filename: name,
+    content: text,
+    uploadedBy: req.user.id,
+  });
+  res.status(201).json({ document });
+}
+
+async function updateChatbotDocument(req, res) {
+  const { id } = req.params;
+  validateDocumentId(id);
+
+  const { is_active } = req.body || {};
+  if (typeof is_active !== 'boolean') {
+    throw new AppError(400, 'is_active must be a boolean');
+  }
+
+  const document = await settingService.setChatbotDocumentActive(id, is_active);
+  if (!document) {
+    throw new AppError(404, 'Document not found');
+  }
+  res.json({ document });
+}
+
+async function deleteChatbotDocument(req, res) {
+  const { id } = req.params;
+  validateDocumentId(id);
+
+  const removed = await settingService.deleteChatbotDocument(id);
+  if (!removed) {
+    throw new AppError(404, 'Document not found');
+  }
+  res.status(204).end();
+}
+
 async function refreshExampleDue(req, res) {
   const { rows } = await pool.query(
     `UPDATE tickets
@@ -206,6 +405,19 @@ module.exports = {
   testChatbot,
   getGeneral,
   updateGeneral,
+  createChatbotDocument,
+  updateChatbotDocument,
+  deleteChatbotDocument,
+  getEmail,
+  updateEmail,
+  testEmail,
+  listEmailOutbox,
+  getEmailOutboxItem,
+  processEmailQueue,
+  retryEmail,
+  listEmailInbound,
+  getEmailInboundItem,
+  processEmailInbound,
   refreshExampleDue,
   resetAgentLastAssigned,
 };

@@ -256,6 +256,17 @@ async function findTechnicians() {
   return rows;
 }
 
+// Lightweight directory for the internal mail compose picker (all roles)
+async function findDirectory() {
+  const { rows } = await pool.query(
+    `SELECT id, full_name, email, role
+     FROM users
+     WHERE is_active = TRUE
+     ORDER BY full_name ASC, id ASC`
+  );
+  return rows;
+}
+
 module.exports = {
   findAll,
   findById,
@@ -265,4 +276,5 @@ module.exports = {
   getTicketStats,
   findGroupsForUser,
   findTechnicians,
+  findDirectory,
 };
