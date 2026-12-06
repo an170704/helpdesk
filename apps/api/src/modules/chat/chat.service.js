@@ -500,4 +500,4 @@ async function ask({ question, history = [], userId = null, sessionId = null }) 
   throw new AppError(502, (lastError && lastError.message) || 'Could not reach the AI provider');
 }
 
-module.exports = { ask, buildContext, buildSystemPrompt, listSessions, findTranscript };
+module.exports = { ask, buildContext, buildSystemPrompt, callProvider, listSessions, findTranscript };

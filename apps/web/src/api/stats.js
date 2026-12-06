@@ -1,7 +1,8 @@
 import api from './client'
 
-export function getStats() {
-  return api.get('/stats').then((res) => res.data.stats)
+export function getStats(range = 'all') {
+  const params = range && range !== 'all' ? { range } : {}
+  return api.get('/stats', { params }).then((res) => res.data.stats)
 }
 
 export function getMyStats() {

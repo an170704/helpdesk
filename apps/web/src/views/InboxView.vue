@@ -32,7 +32,15 @@ const ICONS = {
   unread: '<path d="M4 4h16v16H4z"/><path d="m22 6-10 7L2 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   dots: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  caret: '<path d="m6 9 6 6 6-6"/>',
+  popout: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/>',
 }
+
+const INLINE_MODES = [
+  { key: 'reply', label: 'Reply', icon: 'reply' },
+  { key: 'replyAll', label: 'Reply all', icon: 'replyAll' },
+  { key: 'forward', label: 'Forward', icon: 'forward' },
+]
 
 const FOLDERS = [
   { key: 'inbox', label: 'Inbox', icon: 'inbox', color: '#2563eb' },
@@ -71,6 +79,8 @@ const showCc = ref(false)
 const showBcc = ref(false)
 const composeSubject = ref('')
 const composeBody = ref('')
+const composeThreadId = ref(null)
+const composeInReplyTo = ref(null)
 const sending = ref(false)
 const composeError = ref('')
 
@@ -84,10 +94,20 @@ const showInlineCc = ref(false)
 const showInlineBcc = ref(false)
 const inlineSubject = ref('')
 const inlineBody = ref('')
+const inlineQuote = ref('')
+const inlineQuoteOpen = ref(false)
+const inlineRecipientsOpen = ref(false)
+const inlineModeMenu = ref(false)
 const inlineSending = ref(false)
 const inlineError = ref('')
 
 const directoryById = computed(() => new Map(directory.value.map((user) => [user.id, user])))
+const inlineModeLabel = computed(
+  () => INLINE_MODES.find((mode) => mode.key === inlineMode.value)?.label || 'Reply'
+)
+const inlineModeIcon = computed(
+  () => INLINE_MODES.find((mode) => mode.key === inlineMode.value)?.icon || 'reply'
+)
 const lastMsg = computed(() => threadMessages.value[threadMessages.value.length - 1] || null)
 const isUserThread = computed(() => threadMessages.value.some((message) => message.sender_id))
 const inTrash = computed(() => selected.value?.folder === 'trash')
@@ -318,6 +338,8 @@ function openCompose() {
   composeMax.value = false
   composeSubject.value = ''
   composeBody.value = ''
+  composeThreadId.value = null
+  composeInReplyTo.value = null
   composeOpen.value = true
 }
 
@@ -336,7 +358,12 @@ async function submitCompose() {
       bcc: composeBcc.value,
       subject: composeSubject.value,
       body: composeBody.value,
+      ...(composeThreadId.value != null
+        ? { threadId: composeThreadId.value, inReplyTo: composeInReplyTo.value }
+        : {}),
     })
+    composeThreadId.value = null
+    composeInReplyTo.value = null
     composeOpen.value = false
     notice.value = 'Message sent'
     await refresh()
@@ -361,19 +388,51 @@ function openInline(mode) {
     inlineTo.value = []
     inlineSubject.value = /^fwd:/i.test(base.subject) ? base.subject : `Fwd: ${base.subject}`
   } else {
+    // Gmail-style: reply goes to the last sender; if the last message is our
+    // own, reply to the people we sent it to instead.
     const ids =
       mode === 'replyAll'
         ? [...new Set([base.sender_id, ...(base.recipient_ids || []), ...(base.cc_ids || [])])]
-        : [base.sender_id]
+        : base.sender_id === auth.user?.id
+          ? [...(base.recipient_ids || [])]
+          : [base.sender_id]
     inlineTo.value = ids.filter((id) => id && id !== auth.user?.id)
     inlineSubject.value = /^re:/i.test(base.subject) ? base.subject : `Re: ${base.subject}`
   }
-  inlineBody.value = quotedBody(base)
+  // Gmail-style: empty body, quoted history collapsed behind the "..." toggle.
+  // Switching mode on an open draft keeps what was already typed.
+  if (!inlineOpen.value) {
+    inlineBody.value = ''
+    inlineQuote.value = quotedBody(base)
+    inlineQuoteOpen.value = false
+    inlineRecipientsOpen.value = false
+  }
+  inlineModeMenu.value = false
   inlineOpen.value = true
 }
 
 function discardInline() {
   inlineOpen.value = false
+  inlineModeMenu.value = false
+}
+
+// Pop the inline draft out into the docked composer, keeping thread context.
+function popOutInline() {
+  const base = lastMsg.value
+  const replyLike = inlineMode.value !== 'forward'
+  composeTo.value = [...inlineTo.value]
+  composeCc.value = [...inlineCc.value]
+  composeBcc.value = [...inlineBcc.value]
+  composeSubject.value = inlineSubject.value
+  composeBody.value = inlineBody.value + inlineQuote.value
+  composeThreadId.value = replyLike && base ? base.thread_id || base.id : null
+  composeInReplyTo.value = replyLike && base ? base.id : null
+  composeError.value = ''
+  composeMin.value = false
+  composeMax.value = false
+  composeOpen.value = true
+  inlineOpen.value = false
+  inlineModeMenu.value = false
 }
 
 async function submitInline() {
@@ -387,7 +446,7 @@ async function submitInline() {
       cc: inlineCc.value,
       bcc: inlineBcc.value,
       subject: inlineSubject.value,
-      body: inlineBody.value,
+      body: inlineBody.value + inlineQuote.value,
       ...(replyLike && base
         ? { threadId: base.thread_id || base.id, inReplyTo: base.id }
         : {}),
@@ -619,33 +678,92 @@ onUnmounted(() => clearInterval(timer))
             </div>
           </article>
 
-          <div v-if="inlineOpen" class="inline-editor">
-            <p v-if="inlineError" class="error">{{ inlineError }}</p>
-            <div class="composer-row inline-row">
-              <span class="composer-label">To</span>
-              <RecipientField v-model="inlineTo" :directory="directory" :exclude-id="auth.user?.id" />
-              <button class="ccbcc-toggle" type="button" @click="showInlineCc = !showInlineCc">CC</button>
-              <button class="ccbcc-toggle" type="button" @click="showInlineBcc = !showInlineBcc">BCC</button>
-            </div>
-            <div v-if="showInlineCc" class="composer-row inline-row">
-              <span class="composer-label">Cc</span>
-              <RecipientField v-model="inlineCc" :directory="directory" :exclude-id="auth.user?.id" placeholder="Add Cc..." />
-            </div>
-            <div v-if="showInlineBcc" class="composer-row inline-row">
-              <span class="composer-label">Bcc</span>
-              <RecipientField v-model="inlineBcc" :directory="directory" :exclude-id="auth.user?.id" placeholder="Add Bcc..." />
-            </div>
-            <div v-if="inlineMode === 'forward'" class="composer-row inline-row">
-              <input v-model="inlineSubject" type="text" class="composer-subject" placeholder="Subject" />
-            </div>
-            <textarea v-model="inlineBody" class="inline-text" placeholder="Write your reply..."></textarea>
-            <div class="inline-foot">
-              <button class="btn" type="button" :disabled="inlineSending" @click="submitInline">
-                {{ inlineSending ? 'Sending...' : 'Send' }}
-              </button>
-              <button class="icon-btn tb-trash" type="button" title="Discard" @click="discardInline">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS.trash"></svg>
-              </button>
+          <div v-if="inlineOpen" class="inline-wrap">
+            <span
+              class="thread-avatar inline-avatar"
+              :style="{ background: avatarColor({ sender_id: auth.user?.id }) }"
+            >{{ avatarText({ sender_name: auth.user?.full_name }) }}</span>
+            <div class="inline-editor">
+              <p v-if="inlineError" class="error">{{ inlineError }}</p>
+
+              <div class="inline-head">
+                <span class="inline-mode">
+                  <button class="icon-btn" type="button" :title="inlineModeLabel" @click="inlineModeMenu = !inlineModeMenu">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS[inlineModeIcon]"></svg>
+                    <svg class="inline-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS.caret"></svg>
+                  </button>
+                  <span v-if="inlineModeMenu" class="inline-mode-menu">
+                    <button
+                      v-for="mode in INLINE_MODES"
+                      :key="mode.key"
+                      type="button"
+                      :class="{ on: mode.key === inlineMode }"
+                      @click="openInline(mode.key)"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS[mode.icon]"></svg>
+                      {{ mode.label }}
+                    </button>
+                  </span>
+                </span>
+                <button
+                  v-if="!inlineRecipientsOpen"
+                  class="inline-recipients-summary"
+                  type="button"
+                  title="Edit recipients"
+                  @click="inlineRecipientsOpen = true"
+                >
+                  {{ namesOf(inlineTo) || 'Add recipients...' }}
+                  <span v-if="inlineCc.length" class="muted small"> +{{ inlineCc.length }} cc</span>
+                  <span v-if="inlineBcc.length" class="muted small"> +{{ inlineBcc.length }} bcc</span>
+                </button>
+                <button class="icon-btn inline-popout" type="button" title="Pop out to full composer" @click="popOutInline">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS.popout"></svg>
+                </button>
+              </div>
+
+              <div v-if="inlineRecipientsOpen" class="inline-recipients">
+                <div class="composer-row inline-row">
+                  <span class="composer-label">To</span>
+                  <RecipientField v-model="inlineTo" :directory="directory" :exclude-id="auth.user?.id" />
+                  <button class="ccbcc-toggle" type="button" @click="showInlineCc = !showInlineCc">CC</button>
+                  <button class="ccbcc-toggle" type="button" @click="showInlineBcc = !showInlineBcc">BCC</button>
+                  <button class="ccbcc-toggle" type="button" title="Collapse recipients" @click="inlineRecipientsOpen = false">Done</button>
+                </div>
+                <div v-if="showInlineCc" class="composer-row inline-row">
+                  <span class="composer-label">Cc</span>
+                  <RecipientField v-model="inlineCc" :directory="directory" :exclude-id="auth.user?.id" placeholder="Add Cc..." />
+                </div>
+                <div v-if="showInlineBcc" class="composer-row inline-row">
+                  <span class="composer-label">Bcc</span>
+                  <RecipientField v-model="inlineBcc" :directory="directory" :exclude-id="auth.user?.id" placeholder="Add Bcc..." />
+                </div>
+              </div>
+              <div v-if="inlineMode === 'forward'" class="composer-row inline-row">
+                <input v-model="inlineSubject" type="text" class="composer-subject" placeholder="Subject" />
+              </div>
+
+              <textarea v-model="inlineBody" class="inline-text" placeholder="Write your reply..."></textarea>
+              <template v-if="inlineQuote.trim()">
+                <button
+                  class="quote-toggle"
+                  type="button"
+                  :title="inlineQuoteOpen ? 'Hide quoted text' : 'Show quoted text'"
+                  @click="inlineQuoteOpen = !inlineQuoteOpen"
+                >
+                  <svg viewBox="0 0 24 24" fill="currentColor" v-html="ICONS.dots"></svg>
+                </button>
+                <textarea v-if="inlineQuoteOpen" v-model="inlineQuote" class="inline-quote-text"></textarea>
+              </template>
+
+              <div class="inline-foot">
+                <button class="btn" type="button" :disabled="inlineSending" @click="submitInline">
+                  {{ inlineSending ? 'Sending...' : 'Send' }}
+                </button>
+                <span class="inline-foot-spacer"></span>
+                <button class="icon-btn tb-trash" type="button" title="Discard" @click="discardInline">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS.trash"></svg>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -711,7 +829,7 @@ onUnmounted(() => clearInterval(timer))
           <circle cx="9" cy="12" r="1.4" /><circle cx="15" cy="12" r="1.4" />
           <circle cx="9" cy="18" r="1.4" /><circle cx="15" cy="18" r="1.4" />
         </svg>
-        <strong>New message</strong>
+        <strong>{{ composeThreadId != null ? composeSubject || 'Reply' : 'New message' }}</strong>
         <span class="composer-head-actions">
           <button class="icon-btn" type="button" title="Minimize" @click="composeMin = !composeMin; composeMax = false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14" /></svg>

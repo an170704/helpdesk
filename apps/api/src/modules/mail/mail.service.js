@@ -164,7 +164,7 @@ async function getThread(userId, id) {
   const key = own[0].thread_id || own[0].id;
 
   const { rows } = await pool.query(
-    `SELECT n.id, n.type, n.ticket_id, n.message, n.is_read, n.is_starred, n.folder,
+    `SELECT n.id, n.type, n.ticket_id, n.subject, n.message, n.is_read, n.is_starred, n.folder,
             n.sender_id, n.created_at, n.recipient_ids, n.cc_ids, n.bcc_ids, n.thread_id,
             s.full_name AS sender_name, s.email AS sender_email
      FROM notifications n

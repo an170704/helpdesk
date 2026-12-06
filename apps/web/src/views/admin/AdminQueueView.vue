@@ -30,6 +30,9 @@ const sortOrder = ref(route.query.sort || 'newest')
 const searchQuery = ref(route.query.search || '')
 const page = ref(Math.max(1, Number(route.query.page) || 1))
 const pageSize = ref(Number(route.query.size) || 10)
+const unassignedOnly = ref(route.query.unassigned === '1')
+const overdueOnly = ref(route.query.overdue === '1')
+const dueToday = ref(route.query.due === 'today')
 const selected = ref([])
 
 let noticeTimer = null
@@ -66,6 +69,17 @@ const filteredTickets = computed(() => {
 
   if (priorityFilter.value !== 'all') {
     list = list.filter((t) => t.priority === priorityFilter.value)
+  }
+
+  if (unassignedOnly.value) {
+    list = list.filter((t) => t.assigned_to == null)
+  }
+  if (overdueOnly.value) {
+    list = list.filter((t) => t.due_at && new Date(t.due_at) < new Date() && !['resolved', 'closed'].includes(t.status))
+  }
+  if (dueToday.value) {
+    const today = new Date().toDateString()
+    list = list.filter((t) => t.due_at && new Date(t.due_at).toDateString() === today && !['resolved', 'closed'].includes(t.status))
   }
 
   const query = searchQuery.value.trim().toLowerCase()
@@ -126,7 +140,7 @@ async function deleteSelected() {
   }
 }
 
-watch([statusFilter, priorityFilter, sortOrder, searchQuery], () => {
+watch([statusFilter, priorityFilter, sortOrder, searchQuery, unassignedOnly, overdueOnly, dueToday], () => {
   page.value = 1
   selected.value = []
   pending.value = {}
@@ -138,7 +152,7 @@ watch(page, () => {
 })
 
 // Keep the URL in sync so going back from a ticket restores the same page and filters
-watch([statusFilter, priorityFilter, sortOrder, searchQuery, page, pageSize], () => {
+watch([statusFilter, priorityFilter, sortOrder, searchQuery, page, pageSize, unassignedOnly, overdueOnly, dueToday], () => {
   router.replace({
     query: {
       ...(statusFilter.value !== 'all' && { status: statusFilter.value }),
@@ -147,6 +161,9 @@ watch([statusFilter, priorityFilter, sortOrder, searchQuery, page, pageSize], ()
       ...(searchQuery.value.trim() && { search: searchQuery.value.trim() }),
       ...(page.value > 1 && { page: String(page.value) }),
       ...(pageSize.value !== 10 && { size: String(pageSize.value) }),
+      ...(unassignedOnly.value && { unassigned: '1' }),
+      ...(overdueOnly.value && { overdue: '1' }),
+      ...(dueToday.value && { due: 'today' }),
     },
   })
 })
@@ -160,6 +177,9 @@ watch(
     searchQuery.value = query.search || ''
     page.value = Math.max(1, Number(query.page) || 1)
     pageSize.value = Number(query.size) || 10
+    unassignedOnly.value = query.unassigned === '1'
+    overdueOnly.value = query.overdue === '1'
+    dueToday.value = query.due === 'today'
   }
 )
 
@@ -181,6 +201,9 @@ function resetFilters() {
   statusFilter.value = 'all'
   priorityFilter.value = 'all'
   sortOrder.value = 'newest'
+  unassignedOnly.value = false
+  overdueOnly.value = false
+  dueToday.value = false
 }
 
 async function load() {
@@ -572,8 +595,12 @@ onMounted(() => {
           <input v-model="searchQuery" type="text" placeholder="Search subject..." />
         </div>
 
+        <span v-if="unassignedOnly" class="filter-chip">Unassigned</span>
+        <span v-if="overdueOnly" class="filter-chip">Overdue</span>
+        <span v-if="dueToday" class="filter-chip">Due today</span>
+
         <button
-          v-if="statusFilter !== 'all' || priorityFilter !== 'all'"
+          v-if="statusFilter !== 'all' || priorityFilter !== 'all' || unassignedOnly || overdueOnly || dueToday"
           class="btn btn-ghost btn-small"
           @click="resetFilters"
         >

@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createTicket, uploadAttachments, getTickets } from '../../api/tickets'
+import { suggestCategory } from '../../api/ai'
 import { getGroupOptions } from '../../api/groups'
 import { getCategories } from '../../api/categories'
 import { getArticles } from '../../api/kb'
@@ -21,6 +22,105 @@ const error = ref('')
 const loading = ref(false)
 const result = ref(null)
 const recentTickets = ref([])
+
+// AI category recommendation: never auto-applied, shown faded until accepted.
+const MIN_SUGGEST_CHARS = 10
+const suggestion = ref(null)
+const suggestLoading = ref(false)
+const suggestError = ref('')
+const suggestNote = ref('')
+let suggestTimer = null
+let suggestAbort = null
+let suggestRun = 0
+
+function plainText(value) {
+  return String(value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+function stopSuggest() {
+  clearTimeout(suggestTimer)
+  if (suggestAbort) suggestAbort.abort()
+  suggestAbort = null
+  suggestLoading.value = false
+}
+
+watch(description, (value) => {
+  suggestion.value = null
+  suggestError.value = ''
+  suggestNote.value = ''
+  clearTimeout(suggestTimer)
+  const plain = plainText(value)
+  if (!plain || categoryValue.value) {
+    stopSuggest()
+    return
+  }
+  if (plain.length < MIN_SUGGEST_CHARS) {
+    stopSuggest()
+    suggestNote.value = `Describe the issue in at least ${MIN_SUGGEST_CHARS} characters to get an AI suggestion.`
+    return
+  }
+  suggestTimer = setTimeout(() => runSuggest(plain), 900)
+})
+
+watch(categoryValue, (value) => {
+  if (value) {
+    suggestion.value = null
+    suggestNote.value = ''
+    suggestError.value = ''
+    stopSuggest()
+  }
+})
+
+async function runSuggest(plain) {
+  if (suggestAbort) suggestAbort.abort()
+  const controller = new AbortController()
+  suggestAbort = controller
+  const run = ++suggestRun
+  suggestLoading.value = true
+  suggestError.value = ''
+  try {
+    const data = await suggestCategory(
+      { subject: subject.value, description: plain },
+      { signal: controller.signal }
+    )
+    if (run !== suggestRun) return
+    suggestion.value = data.suggestion || null
+    if (!data.suggestion) {
+      if (
+        data.unavailable &&
+        data.unavailable !== 'not-configured' &&
+        data.unavailable !== 'no-categories'
+      ) {
+        suggestError.value = 'AI suggestion unavailable right now — pick a category manually.'
+      } else if (!data.unavailable) {
+        // The AI ran but nothing in the catalog fits (e.g. not an IT issue).
+        suggestNote.value = 'AI could not match a category for this description — choose one manually.'
+      }
+    }
+  } catch (err) {
+    if (run !== suggestRun || controller.signal.aborted) return
+    suggestError.value = 'AI suggestion unavailable right now — pick a category manually.'
+  } finally {
+    if (run === suggestRun) {
+      suggestLoading.value = false
+      suggestAbort = null
+    }
+  }
+}
+
+function acceptSuggestion() {
+  if (!suggestion.value) return
+  categoryValue.value = suggestion.value.value
+  suggestion.value = null
+}
+
+function dismissSuggestion() {
+  suggestion.value = null
+}
+
+onBeforeUnmount(stopSuggest)
+
+
 
 function onFilesChange(event) {
   files.value = Array.from(event.target.files)
@@ -101,6 +201,10 @@ async function handleSubmit() {
     description.value = ''
     priority.value = 'medium'
     categoryValue.value = ''
+    suggestion.value = null
+    suggestError.value = ''
+    suggestNote.value = ''
+    stopSuggest()
     files.value = []
     fileInput.value.value = ''
     await loadRecent()
@@ -140,7 +244,17 @@ onMounted(() => {
           :categories="categories"
           placeholder="Select a group or category..."
           allow-group
+          :suggestion="suggestion?.label || ''"
+          :suggest-loading="suggestLoading"
+          :suggest-reason="suggestion?.reason || ''"
+          @accept-suggestion="acceptSuggestion"
+          @dismiss-suggestion="dismissSuggestion"
         />
+        <p v-if="suggestion && !categoryValue" class="muted small cat-select-hint">
+          Suggested by AI — apply it with the check mark, or choose your own category.
+        </p>
+        <p v-else-if="suggestError" class="muted small cat-select-hint">{{ suggestError }}</p>
+        <p v-else-if="suggestNote" class="muted small cat-select-hint">{{ suggestNote }}</p>
 
         <label>Description *</label>
         <RichTextEditor v-model="description" placeholder="Describe the issue..." />

@@ -1,7 +1,7 @@
 const statsService = require('./stats.service');
 
 async function getStats(req, res) {
-  const stats = await statsService.getStats();
+  const stats = await statsService.getStats({ range: req.query.range });
   res.json({ stats });
 }
 

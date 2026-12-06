@@ -11,7 +11,29 @@ function lastMonthLabels(count) {
   return months;
 }
 
-async function getStats() {
+// Labels for every month between a start date and now (capped at 12)
+function monthLabelsSince(startDate) {
+  const months = [];
+  const now = new Date();
+  let cursor = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+  const end = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  for (; cursor <= end && months.length < 12; cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)) {
+    months.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
+  }
+  return months.length ? months : lastMonthLabels(1);
+}
+
+const RANGE_DAYS = new Set(['7', '30', '90']);
+
+async function getStats({ range = 'all' } = {}) {
+  const rangeDays = RANGE_DAYS.has(String(range)) ? Number(range) : null;
+  // Whitelisted number interpolated into SQL on purpose; everything else is parameterized
+  const ticketRange = (alias) =>
+    rangeDays ? `${alias}.created_at >= now() - interval '${rangeDays} days'` : 'TRUE';
+  const feedbackRange = rangeDays ? `created_at >= now() - interval '${rangeDays} days'` : 'TRUE';
+  const rangeStart = rangeDays ? new Date(Date.now() - rangeDays * 86400000) : null;
+
   const [
     summaryResult,
     statusResult,
@@ -25,6 +47,7 @@ async function getStats() {
     slaResult,
     csatResult,
     unresolvedCategoryResult,
+    overdueListResult,
   ] = await Promise.all([
     pool.query(
       `SELECT count(*)::int AS total,
@@ -37,23 +60,26 @@ async function getStats() {
               count(*) FILTER (WHERE status = 'closed')::int AS closed,
               round(avg(EXTRACT(EPOCH FROM (resolved_at - created_at)) / 3600)
                     FILTER (WHERE resolved_at IS NOT NULL))::int AS avg_resolution_hours
-       FROM tickets`
+       FROM tickets
+       WHERE ${ticketRange('tickets')}`
     ),
-    pool.query(`SELECT status, count(*)::int AS count FROM tickets GROUP BY status`),
+    pool.query(`SELECT status, count(*)::int AS count FROM tickets WHERE ${ticketRange('tickets')} GROUP BY status`),
     pool.query(
       `SELECT COALESCE(p.name, c.name, 'Unclassified') AS name, count(*)::int AS count
        FROM tickets t
        LEFT JOIN categories c ON c.id = t.category_id
        LEFT JOIN categories p ON p.id = c.parent_id
+       WHERE ${ticketRange('t')}
        GROUP BY 1 ORDER BY 2 DESC`
     ),
     pool.query(
       `SELECT COALESCE(g.name, 'No group') AS name, count(*)::int AS count
        FROM tickets t
        LEFT JOIN groups g ON g.id = t.group_id
+       WHERE ${ticketRange('t')}
        GROUP BY 1 ORDER BY 2 DESC`
     ),
-    pool.query(`SELECT priority, count(*)::int AS count FROM tickets GROUP BY priority`),
+    pool.query(`SELECT priority, count(*)::int AS count FROM tickets WHERE ${ticketRange('tickets')} GROUP BY priority`),
     pool.query(
       `SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
               count(*) FILTER (WHERE status = 'pending')::int AS pending,
@@ -61,17 +87,19 @@ async function getStats() {
               count(*) FILTER (WHERE status = 'resolved')::int AS resolved,
               count(*) FILTER (WHERE status = 'closed')::int AS closed
        FROM tickets
-       WHERE created_at >= date_trunc('month', now()) - interval '5 months'
+       WHERE created_at >= date_trunc('month', now()) - interval '5 months' AND ${ticketRange('tickets')}
        GROUP BY 1 ORDER BY 1`
     ),
     pool.query(
       `SELECT u.full_name AS name, count(*)::int AS count
        FROM tickets t JOIN users u ON u.id = t.assigned_to
+       WHERE ${ticketRange('t')}
        GROUP BY 1 ORDER BY 2 DESC`
     ),
     pool.query(
       `SELECT u.full_name AS name, count(*)::int AS count
        FROM tickets t JOIN users u ON u.id = t.created_by
+       WHERE ${ticketRange('t')}
        GROUP BY 1 ORDER BY 2 DESC LIMIT 5`
     ),
     pool.query(
@@ -82,6 +110,7 @@ async function getStats() {
          FROM tickets t
          JOIN ticket_history h
            ON h.ticket_id = t.id AND h.action = 'status_changed' AND h.to_status = 'in_progress'
+         WHERE ${ticketRange('t')}
          GROUP BY t.id
        ) first`
     ),
@@ -94,21 +123,32 @@ async function getStats() {
          WHERE status IN ('resolved','closed')
            AND due_at IS NOT NULL
            AND COALESCE(closed_at, resolved_at) IS NOT NULL
+           AND ${ticketRange('tickets')}
        ) done`
     ),
-    pool.query(`SELECT rating, count(*)::int AS count FROM ticket_feedback GROUP BY rating`),
+    pool.query(`SELECT rating, count(*)::int AS count FROM ticket_feedback WHERE ${feedbackRange} GROUP BY rating`),
     pool.query(
       `SELECT COALESCE(p.name, c.name, 'Unclassified') AS name, count(*)::int AS count
        FROM tickets t
        LEFT JOIN categories c ON c.id = t.category_id
        LEFT JOIN categories p ON p.id = c.parent_id
-       WHERE t.status IN ('pending','in_progress')
+       WHERE t.status IN ('pending','in_progress') AND ${ticketRange('t')}
        GROUP BY 1 ORDER BY 2 DESC`
+    ),
+    pool.query(
+      `SELECT t.id, t.subject, t.due_at, u.full_name AS assignee,
+              floor(EXTRACT(EPOCH FROM (now() - t.due_at)) / 86400)::int AS days_overdue
+       FROM tickets t
+       LEFT JOIN users u ON u.id = t.assigned_to
+       WHERE t.due_at < now() AND t.status NOT IN ('resolved','closed') AND ${ticketRange('t')}
+       ORDER BY t.due_at ASC
+       LIMIT 10`
     ),
   ]);
 
   const monthMap = Object.fromEntries(monthResult.rows.map((r) => [r.month, r]));
-  const byMonth = lastMonthLabels(6).map(
+  const monthLabels = rangeStart ? monthLabelsSince(rangeStart) : lastMonthLabels(6);
+  const byMonth = monthLabels.map(
     (month) => monthMap[month] || { month, pending: 0, in_progress: 0, resolved: 0, closed: 0 }
   );
 
@@ -119,10 +159,12 @@ async function getStats() {
   }
 
   return {
+    range: rangeDays ? String(rangeDays) : 'all',
     summary: summaryResult.rows[0],
     avgFirstResponseHours: firstResponseResult.rows[0].avg_first_response_hours,
     slaPercent: slaResult.rows[0].sla_percent,
     csat,
+    overdueList: overdueListResult.rows,
     unresolvedByCategory: unresolvedCategoryResult.rows,
     byStatus: statusResult.rows,
     byCategory: categoryResult.rows,

@@ -8,9 +8,13 @@ const props = defineProps({
   categories: { type: Array, default: () => [] },
   placeholder: { type: String, default: 'Select...' },
   allowGroup: { type: Boolean, default: false },
+  // AI recommendation, shown faded until the user accepts or dismisses it
+  suggestion: { type: String, default: '' },
+  suggestLoading: { type: Boolean, default: false },
+  suggestReason: { type: String, default: '' },
 })
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'accept-suggestion', 'dismiss-suggestion'])
 
 const open = ref(false)
 const query = ref('')
@@ -36,6 +40,8 @@ const selectedLabel = computed(() => {
   }
   return ''
 })
+
+const showGhost = computed(() => Boolean(props.suggestion) && !selectedLabel.value && !props.suggestLoading)
 
 const filteredGroups = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -76,14 +82,51 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
 
 <template>
   <div ref="rootEl" class="cat-select">
-    <button type="button" class="cat-select-trigger" @click="toggleOpen">
-      <span :class="{ 'cat-select-placeholder': !selectedLabel }">
-        {{ selectedLabel || placeholder }}
+    <div
+      class="cat-select-trigger"
+      role="combobox"
+      tabindex="0"
+      :aria-expanded="open"
+      aria-haspopup="listbox"
+      :class="{ 'has-suggest': showGhost || suggestLoading }"
+      @click="toggleOpen"
+      @keydown.enter.prevent="toggleOpen"
+      @keydown.space.prevent="toggleOpen"
+    >
+      <span v-if="selectedLabel">{{ selectedLabel }}</span>
+      <span v-else-if="suggestLoading" class="cat-select-loading">
+        <span class="cat-spinner" aria-hidden="true"></span>
+        AI is analyzing your issue...
       </span>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <span
+        v-else-if="suggestion"
+        class="cat-select-ghost"
+        :title="suggestReason || 'Suggested by AI'"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+        </svg>
+        Suggested: {{ suggestion }}
+      </span>
+      <span v-else class="cat-select-placeholder">{{ placeholder }}</span>
+
+      <span v-if="showGhost" class="cat-suggest-actions">
+        <button type="button" title="Use this suggestion" @click.stop="emit('accept-suggestion')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        </button>
+        <button type="button" title="Dismiss suggestion" @click.stop="emit('dismiss-suggestion')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </span>
+
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="m6 9 6 6 6-6" />
       </svg>
-    </button>
+    </div>
 
     <div v-if="open" class="cat-select-panel">
       <div class="cat-select-search">
@@ -124,3 +167,43 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
     </div>
   </div>
 </template>
+
+<!-- Layout-critical rules live with the component so they can never drift
+     apart from the template (global stylesheet updates may lag in dev). -->
+<style scoped>
+.cat-select-trigger > span:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat-select-loading,
+.cat-select-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cat-select-ghost svg,
+.cat-suggest-actions svg {
+  flex: 0 0 auto;
+}
+
+/* Accept/dismiss sit right after the suggestion text, not pinned to the
+   far edge of a wide field. */
+.cat-suggest-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: 8px;
+  flex: 0 0 auto;
+}
+
+.cat-select-trigger > svg:last-child {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+</style>
