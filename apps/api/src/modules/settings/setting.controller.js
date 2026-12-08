@@ -238,7 +238,17 @@ async function listEmailOutbox(req, res) {
 }
 
 async function processEmailQueue(req, res) {
-  res.json(await emailService.processOutbox(50));
+  // Manual "Process pending now" drains the queue in batches so operators are
+  // not limited to one 50-message page per click.
+  let sent = 0;
+  let failed = 0;
+  for (let i = 0; i < 20; i++) {
+    const r = await emailService.processOutbox(200);
+    sent += r.sent;
+    failed += r.failed;
+    if (!r.sent && !r.failed) break;
+  }
+  res.json({ sent, failed });
 }
 
 async function retryEmail(req, res) {
