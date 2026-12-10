@@ -17,6 +17,7 @@ const KEY_EMAIL_INBOUND_ENABLED = 'email_inbound_enabled';
 const KEY_MAILPIT_URL = 'mailpit_url';
 const KEY_DEFAULT_BUSINESS_HOURS = 'default_business_hours';
 const KEY_DEFAULT_MAX_OPEN_TICKETS = 'default_max_open_tickets';
+const KEY_DEMO_TEST_MODE = 'demo_test_mode';
 
 const DEFAULT_PROVIDER = 'gemini';
 
@@ -215,6 +216,7 @@ module.exports = {
   KEY_MAILPIT_URL,
   KEY_DEFAULT_BUSINESS_HOURS,
   KEY_DEFAULT_MAX_OPEN_TICKETS,
+  KEY_DEMO_TEST_MODE,
   DEFAULT_PROVIDER,
   PROVIDERS,
   getValue,

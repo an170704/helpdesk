@@ -1,7 +1,12 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { refreshExampleDue, resetAgentLastAssigned } from '../../api/settings'
+import {
+  getDemoStatus,
+  refreshExampleDue,
+  resetAgentLastAssigned,
+  setDemoTestMode,
+} from '../../api/settings'
 
 const router = useRouter()
 
@@ -9,6 +14,53 @@ const refreshingDemo = ref(false)
 const resettingAgents = ref(false)
 const demoNotice = ref('')
 const demoError = ref('')
+const demoStatus = ref(null)
+const demoLoading = ref(true)
+const togglingTestMode = ref(false)
+
+async function loadDemoStatus() {
+  demoLoading.value = true
+  try {
+    demoStatus.value = await getDemoStatus()
+  } catch (err) {
+    demoError.value = err.response?.data?.message || 'Could not load the demo data status'
+  } finally {
+    demoLoading.value = false
+  }
+}
+
+onMounted(loadDemoStatus)
+
+async function toggleTestMode() {
+  if (!demoStatus.value) return
+
+  const enabled = !demoStatus.value.testMode
+  if (
+    !enabled &&
+    !window.confirm(
+      'Remove all Test group Example tickets? The normal sample tickets are not affected.'
+    )
+  ) {
+    return
+  }
+
+  togglingTestMode.value = true
+  demoNotice.value = ''
+  demoError.value = ''
+
+  try {
+    const status = await setDemoTestMode(enabled)
+    demoStatus.value = status
+    demoNotice.value = enabled
+      ? `Test data ready: ${status.testTickets} Example ticket(s).`
+      : 'Test tickets removed. Sample data is unchanged.'
+  } catch (err) {
+    demoError.value = err.response?.data?.message || 'Could not switch the demo data'
+    await loadDemoStatus()
+  } finally {
+    togglingTestMode.value = false
+  }
+}
 
 const ICONS = {
   zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
@@ -145,6 +197,45 @@ async function resetDemoAgentTimes() {
       <h3>Demo tools</h3>
 
       <div class="card demo-tools">
+        <div>
+          <b>Test tickets for auto-assignment</b>
+          <p class="muted small">
+            Creates 12 Example tickets in the Test group so you can demo round-robin and load-based
+            assignment. Normal sample tickets are never modified. Turn it off to remove the test
+            tickets.
+          </p>
+          <p v-if="demoStatus" class="muted small">
+            {{ demoStatus.testTickets }} test ticket(s) in the Test group.
+            <template v-if="demoStatus.testMode">Open Tickets and search for “Example”.</template>
+          </p>
+          <p v-else-if="demoLoading" class="muted small">Checking demo data...</p>
+        </div>
+
+        <div class="demo-switch-wrap">
+          <button
+            type="button"
+            class="demo-switch"
+            :class="{ on: demoStatus?.testMode }"
+            role="switch"
+            :aria-checked="!!demoStatus?.testMode"
+            :disabled="togglingTestMode || demoLoading || !demoStatus"
+            @click="toggleTestMode"
+          >
+            <span class="demo-switch-track"><span class="demo-switch-thumb"></span></span>
+            <span>
+              {{
+                togglingTestMode
+                  ? 'Working...'
+                  : demoStatus?.testMode
+                    ? 'Test data ON'
+                    : 'Test data OFF'
+              }}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card demo-tools" style="margin-top: 12px">
         <div>
           <b>Refresh Example due dates</b>
           <p class="muted small">

@@ -81,3 +81,11 @@ export function refreshExampleDue() {
 export function resetAgentLastAssigned() {
   return api.post('/settings/demo/reset-agent-last-assigned').then((res) => res.data)
 }
+
+export function getDemoStatus() {
+  return api.get('/settings/demo').then((res) => res.data)
+}
+
+export function setDemoTestMode(enabled) {
+  return api.put('/settings/demo/test-mode', { enabled }).then((res) => res.data)
+}

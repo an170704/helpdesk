@@ -27,5 +27,7 @@ router.get('/email/inbound/:id', settingController.getEmailInboundItem);
 router.post('/email/inbound/process', settingController.processEmailInbound);
 router.post('/demo/refresh-example-due', settingController.refreshExampleDue);
 router.post('/demo/reset-agent-last-assigned', settingController.resetAgentLastAssigned);
+router.get('/demo', settingController.getDemoStatus);
+router.put('/demo/test-mode', settingController.setDemoTestMode);
 
 module.exports = router;

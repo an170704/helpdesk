@@ -4,6 +4,7 @@ const businessHours = require('../../utils/businessHours');
 const emailService = require('../email/email.service');
 const inboundService = require('../email/inbound.service');
 const settingService = require('./setting.service');
+const demoService = require('./demo.service');
 
 const { PROVIDERS, KEY_PROVIDER, KEY_BASE_URL, KEY_MODEL, KEY_API_KEY, KEY_CHATBOT_ENABLED, KEY_CHATBOT_USE_KB, KEY_CHATBOT_GUIDANCE, KEY_DEFAULT_BUSINESS_HOURS, KEY_DEFAULT_MAX_OPEN_TICKETS } = settingService;
 
@@ -374,6 +375,24 @@ async function resetAgentLastAssigned(req, res) {
   res.json({ updated: rows.length });
 }
 
+async function getDemoStatus(req, res) {
+  res.json(await demoService.getDemoStatus());
+}
+
+async function setDemoTestMode(req, res) {
+  const { enabled } = req.body || {};
+
+  if (typeof enabled !== 'boolean') {
+    throw new AppError(400, 'enabled must be a boolean');
+  }
+
+  const status = enabled
+    ? await demoService.activateTestData(req.user.id)
+    : await demoService.deactivateTestData();
+
+  res.json(status);
+}
+
 async function testChatbot(req, res) {
   const body = req.body || {};
   const config = await settingService.getChatbotConfig();
@@ -430,4 +449,6 @@ module.exports = {
   processEmailInbound,
   refreshExampleDue,
   resetAgentLastAssigned,
+  getDemoStatus,
+  setDemoTestMode,
 };
