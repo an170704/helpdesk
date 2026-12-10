@@ -438,10 +438,13 @@ function assignmentOptions(ticket) {
 }
 
 function technicianSelectOptions(ticket) {
-  return technicianOptions(ticket).map((tech) => ({
-    value: String(tech.id),
-    label: tech.full_name,
-  }))
+  return [
+    { value: '', label: 'Unassigned' },
+    ...technicianOptions(ticket).map((tech) => ({
+      value: String(tech.id),
+      label: tech.full_name,
+    })),
+  ]
 }
 
 function assignmentSelectOptions(ticket) {

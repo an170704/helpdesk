@@ -75,6 +75,15 @@ function pick(list) {
   return list[randomInt(0, list.length - 1)];
 }
 
+function shuffle(list) {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 function pickStatus(ageDays) {
   if (ageDays > 30) return pick(['closed', 'closed', 'closed', 'closed', 'closed', 'resolved', 'in_progress']);
   if (ageDays > 7) return pick(['closed', 'closed', 'resolved', 'resolved', 'in_progress', 'pending']);
@@ -91,8 +100,26 @@ async function main() {
   const groups = await pool.query('SELECT id, name FROM groups');
   const groupMap = Object.fromEntries(groups.rows.map((r) => [r.name, r.id]));
 
-  const requesterId = userMap['user@company.com'];
+  const requesters = await pool.query(
+    "SELECT id, email FROM users WHERE role = 'user' AND is_active = TRUE ORDER BY id"
+  );
+  if (!requesters.rows.length) throw new Error('No active requesters found');
+
+  const requesterIds = requesters.rows.map((r) => r.id);
+  const demoRequesterId = userMap['user@company.com'] || requesterIds[0];
   const adminId = userMap['admin@company.com'];
+
+  // 54 sample tickets, 31 requesters: every requester gets one ticket, the
+  // demo account gets three, and 21 other requesters get a second ticket.
+  const otherRequesters = shuffle(requesterIds.filter((id) => id !== demoRequesterId));
+  const extraCount = Math.max(0, SAMPLES.length - requesterIds.length - 2);
+  const creatorPool = shuffle([
+    ...requesterIds,
+    demoRequesterId,
+    demoRequesterId,
+    ...otherRequesters.slice(0, extraCount),
+  ]);
+  let creatorIndex = 0;
 
   const client = await pool.connect();
 
@@ -102,6 +129,9 @@ async function main() {
     let inserted = 0;
 
     for (const sample of SAMPLES) {
+      const creatorId = creatorPool[creatorIndex % creatorPool.length];
+      creatorIndex += 1;
+
       const ageDays = randomInt(1, 175);
       const createdAt = new Date(Date.now() - ageDays * 86400000 - randomInt(0, 20) * 3600000);
       const status = pickStatus(ageDays);
@@ -131,14 +161,14 @@ async function main() {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          RETURNING id`,
         [sample.subject, sample.description, status, priority, categoryId, confidence,
-          requesterId, assignedTo, groupId, createdAt, updatedAt, resolvedAt, closedAt]
+          creatorId, assignedTo, groupId, createdAt, updatedAt, resolvedAt, closedAt]
       );
       const ticketId = rows[0].id;
 
       await client.query(
         `INSERT INTO ticket_history (ticket_id, actor_id, action, to_status, created_at)
          VALUES ($1, $2, 'created', 'pending', $3)`,
-        [ticketId, requesterId, createdAt]
+        [ticketId, creatorId, createdAt]
       );
 
       let stepTime = new Date(createdAt.getTime() + randomInt(15, 120) * 60000);
