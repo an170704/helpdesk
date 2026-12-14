@@ -357,22 +357,7 @@ async function refreshExampleDue(req, res) {
 }
 
 async function resetAgentLastAssigned(req, res) {
-  const { rows } = await pool.query(
-    `UPDATE users AS u
-     SET last_assigned_at = v.last_assigned_at
-     FROM (VALUES
-       ('t1@company.com', timestamptz '2026-10-30 13:30:00+07'),
-       ('t2@company.com', timestamptz '2026-10-30 14:00:00+07'),
-       ('t3@company.com', timestamptz '2026-10-30 14:30:00+07'),
-       ('t4@company.com', timestamptz '2026-10-30 15:00:00+07'),
-       ('t5@company.com', timestamptz '2026-10-30 15:30:00+07'),
-       ('t6@company.com', timestamptz '2026-10-30 16:00:00+07')
-     ) AS v(email, last_assigned_at)
-     WHERE u.email = v.email
-     RETURNING u.id`
-  );
-
-  res.json({ updated: rows.length });
+  res.json(await demoService.resetAutoAssignAgents());
 }
 
 async function getDemoStatus(req, res) {

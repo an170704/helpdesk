@@ -5,6 +5,17 @@ const settingService = require('./setting.service');
 const TEST_GROUP_NAME = 'Test';
 const TEST_TICKET_COUNT = 12;
 
+// The order is intentional: T4 is the oldest, then T1, T2, T3, T5, T6.
+// T1 has capacity 2 so it fills before T3 during the load-based pass.
+const AUTO_ASSIGN_AGENTS = [
+  { email: 't1@company.com', capacity: 2, age: '5 hours' },
+  { email: 't2@company.com', capacity: 3, age: '4 hours' },
+  { email: 't3@company.com', capacity: 3, age: '3 hours' },
+  { email: 't4@company.com', capacity: 3, age: '6 hours' },
+  { email: 't5@company.com', capacity: 3, age: '2 hours' },
+  { email: 't6@company.com', capacity: 3, age: '1 hour' },
+];
+
 async function getDemoStatus() {
   const [modeValue, groupResult] = await Promise.all([
     settingService.getValue(settingService.KEY_DEMO_TEST_MODE),
@@ -131,6 +142,52 @@ async function deactivateTestData() {
   return getDemoStatus();
 }
 
+// Resets the Test agents for the auto-assignment demo:
+// T4 oldest -> T1 -> T2 -> T3 -> T5 -> T6, T1 capacity 2, T3 capacity 3,
+// and the Test group back to round-robin. The Settings button calls this.
+async function resetAutoAssignAgents() {
+  const client = await pool.connect();
+  let updated = 0;
+
+  try {
+    await client.query('BEGIN');
+
+    const groupResult = await client.query(
+      'SELECT id FROM groups WHERE lower(name) = $1 LIMIT 1',
+      [TEST_GROUP_NAME.toLowerCase()]
+    );
+    const group = groupResult.rows[0];
+    if (!group) {
+      throw new AppError(404, 'Test group not found — the auto-assignment demo group is missing');
+    }
+
+    await client.query(
+      "UPDATE groups SET assignment_mode = 'round_robin' WHERE id = $1",
+      [group.id]
+    );
+
+    for (const agent of AUTO_ASSIGN_AGENTS) {
+      const result = await client.query(
+        `UPDATE users
+         SET max_open_tickets = $2,
+             last_assigned_at = now() - ($3::interval)
+         WHERE email = $1`,
+        [agent.email, agent.capacity, agent.age]
+      );
+      updated += result.rowCount;
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return { updated, assignmentMode: 'round_robin' };
+}
+
 // Creates a few overdue (but NOT yet escalated) tickets so the admin can then
 // demonstrate the "Escalate overdue" action manually. Re-runnable: previous
 // demo tickets are removed first.
@@ -198,5 +255,6 @@ module.exports = {
   getDemoStatus,
   activateTestData,
   deactivateTestData,
+  resetAutoAssignAgents,
   createOverdueDemoTickets,
 };

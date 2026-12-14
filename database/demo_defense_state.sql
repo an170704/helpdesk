@@ -2,6 +2,14 @@
 -- This is a demo fixture, not a production migration.
 -- It prepares the Test group for the round-robin and load-based parts
 -- described in DEMO.md. Run it before the defense demo.
+--
+-- Round-robin: T4 is the oldest, so T4 gets the first auto-assigned ticket.
+-- Load-based: after rerunning this fixture, T4 still starts first; later T1
+-- and T3 tie at the same open count, and T1 wins because its last_assigned_at
+-- is older. T1 has capacity 2, T3 has capacity 3.
+--
+-- For the load-based pass, rerun this fixture and then set the Test group:
+--   UPDATE groups SET assignment_mode = 'load_based' WHERE id = 16;
 
 BEGIN;
 
@@ -18,6 +26,28 @@ SET max_open_tickets = CASE id
   ELSE 3
 END
 WHERE id IN (68, 69, 70, 71, 72, 78);
+
+-- 2b. Clear earlier Test-group demo tickets (Overdue demo, old load-based
+--     test) so every Test agent starts with zero open tickets.
+DELETE FROM tickets
+WHERE group_id = 16
+  AND subject NOT ILIKE 'Example %';
+
+-- 2c. The old VPN sample ticket belongs to Network, not to the auto-assign
+--     demo. Assign it so the Auto-assign counter only covers Example tickets.
+UPDATE tickets
+SET assigned_to = (
+  SELECT u.id
+  FROM group_members gm
+  JOIN users u ON u.id = gm.user_id
+  WHERE gm.group_id = 1
+    AND u.role = 'technician'
+    AND u.is_active = TRUE
+  ORDER BY u.id
+  LIMIT 1
+)
+WHERE id = 42
+  AND assigned_to IS NULL;
 
 -- 3. Round-robin order:
 --    T4 is the oldest, followed by T1, T2, T3, T5, T6.
@@ -36,13 +66,27 @@ WHERE id IN (68, 69, 70, 71, 72, 78);
 UPDATE tickets
 SET assigned_to = NULL,
     group_id = 16,
+    category_id = NULL,
     status = 'pending',
+    priority = 'medium',
+    resolution = NULL,
+    bot_usable = FALSE,
     escalated_at = NULL,
+    reopen_count = 0,
     due_at = now() + interval '2 days',
+    resolved_at = NULL,
+    closed_at = NULL,
     updated_at = now()
-WHERE subject ILIKE 'Example%';
+WHERE group_id = 16
+  AND subject ILIKE 'Example %';
 
 -- 5. The keyboard ticket used in the Agent demo.
+-- Clear previous demo conversations so C3 starts from a clean ticket.
+DELETE FROM ticket_comments WHERE ticket_id = 62;
+DELETE FROM ticket_history WHERE ticket_id = 62;
+DELETE FROM ticket_feedback WHERE ticket_id = 62;
+DELETE FROM ticket_attachments WHERE ticket_id = 62;
+
 UPDATE tickets
 SET status = 'in_progress',
     assigned_to = 5,
@@ -56,6 +100,12 @@ SET status = 'in_progress',
     due_at = now() + interval '2 days',
     updated_at = now()
 WHERE id = 62;
+
+INSERT INTO ticket_history (ticket_id, actor_id, action, from_status, to_status, note, created_at)
+VALUES
+  (62, 2, 'created', NULL, 'pending', NULL, now() - interval '2 days'),
+  (62, 1, 'assigned', NULL, NULL, 'assigned to Minh Nguyen', now() - interval '2 days' + interval '1 hour'),
+  (62, 5, 'status_changed', 'pending', 'in_progress', NULL, now() - interval '1 day');
 
 -- 6. Remove a temporary test ticket from earlier runs, if it exists.
 DELETE FROM tickets

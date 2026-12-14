@@ -135,7 +135,7 @@ async function refreshDemoDueDates() {
 async function resetDemoAgentTimes() {
   if (
     !window.confirm(
-      'Reset the Last assigned time of T1–T6 to the afternoon demo schedule (13:30–16:00)?'
+      'Reset T1-T6: T4 oldest, then T1, T2, T3, T5, T6; T1 capacity 2, T3 capacity 3; Test group Round-robin?'
     )
   ) {
     return
@@ -147,9 +147,9 @@ async function resetDemoAgentTimes() {
 
   try {
     const result = await resetAgentLastAssigned()
-    demoNotice.value = `Updated ${result.updated} agent(s)`
+    demoNotice.value = `Reset ${result.updated} agent(s); Test group is Round-robin.`
   } catch (err) {
-    demoError.value = err.response?.data?.message || 'Could not reset the agent times'
+    demoError.value = err.response?.data?.message || 'Could not reset the demo agents'
   } finally {
     resettingAgents.value = false
   }
@@ -267,14 +267,15 @@ async function createOverdueTicketsNow() {
 
       <div class="card demo-tools" style="margin-top: 12px">
         <div>
-          <b>Reset agent Last assigned</b>
+          <b>Reset last assigned</b>
           <p class="muted small">
-            Admin-only helper for recordings: sets T1–T6 to the afternoon demo schedule (13:30, 14:00, 14:30, 15:00, 15:30, 16:00).
+            Admin-only helper for the auto-assign demo: T4 is the oldest, then T1, T2, T3, T5, T6;
+            T1 capacity 2, T3 capacity 3; Test group Round-robin.
           </p>
         </div>
 
         <button class="btn btn-small" type="button" :disabled="resettingAgents" @click="resetDemoAgentTimes">
-          {{ resettingAgents ? 'Resetting...' : 'Reset agent times' }}
+          {{ resettingAgents ? 'Resetting...' : 'Reset last assigned' }}
         </button>
       </div>
 

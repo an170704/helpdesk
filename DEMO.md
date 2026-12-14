@@ -9,38 +9,25 @@ IT chỉ là ví dụ. Hệ thống là helpdesk nội bộ, dùng được cho 
 ## Trước khi demo
 
 - Ba profile: Admin, Requester, Agent.
-- PgAdmin mở sẵn ba view: `last_assignment`, `assignment_order`, `helpbot_sources`.
-- Mở sẵn ảnh `assets/demo/group-category-agent.png`.
-- Mở sẵn Mailpit.
+- Bật `Test data` ON nếu chưa có 12 ticket Example, rồi chạy `database/demo_defense_state.sql` **một lần** để tạo 3 view, assign ticket VPN `#42`, dọn ticket Test cũ và reset keyboard.
+- Trước mỗi lượt auto-assign: Admin → Settings → Demo tools → **Reset last assigned**. Nút này set T4 oldest, rồi T1, T2, T3, T5, T6; T1 capacity 2, T3 capacity 3; Test group Round-robin.
+- PgAdmin mở sẵn ba view sau khi chạy fixture.
+- Mở sẵn Mailpit; phần email sẽ lọc theo subject `Overdue demo`.
+- Kiểm tra LLM API key trong Chatbot settings trước khi demo; D2/D3 cần key để chat trực tiếp.
+- Mở terminal tại thư mục repo, chuẩn bị lệnh `node tools/send-demo-reply.js <ticket-id> "Confirmed, the issue is resolved."` cho phần email.
 - Tài khoản, mật khẩu `123456`: `admin@company.com`, `user@company.com`, `tech1@company.com`.
 
 ---
 
 # PHẦN A — ADMIN
 
-## A1. Routing model — 0:45
-
-Màn hình: mở ảnh `group-category-agent.png`.
-
-Nói:
-
-> "This is the routing chain."
-
-> "A ticket has a category. The category belongs to a group. The group has agents."
-
-> "Example: Wi-Fi goes to Network. Keyboard goes to Hardware."
-
-> "The group also has the assignment mode and business hours. The agent has capacity and last_assigned_at."
-
-> "So the category decides the group, and the group decides who can take the ticket."
-
-## A2. Dashboard — 0:40
+## A1. Dashboard — 0:40
 
 Màn hình: mở Dashboard. Chỉ hàng tile, dải SLA, các card bên dưới. Bấm `7d`, `30d`, `90d`, `All time`.
 
 Nói:
 
-> "This is the admin dashboard."
+> "The presentation covered the routing model. In the running system, I'll start with the admin dashboard."
 
 > "The top row has six tiles: Unresolved, Due today, Overdue, Open (in progress), Unassigned, and Resolved."
 
@@ -50,41 +37,43 @@ Nói:
 
 > "Changing the time filter recalculates every tile and chart."
 
-## A3. Groups — 0:45
+## A2. Groups — 0:45
 
-Màn hình: Groups. Bấm `New group`, xem form, Cancel. Mở Test. Xem Agents → Categories → Business hours → Assignment. Chọn Round-robin, bấm `Save assignment mode`.
+Màn hình: Groups. Bấm `New group`, xem form, Cancel. Mở Test. Xem Agents → Business hours → Assignment. Test đang Round-robin (fixture đã set); bấm `Save assignment mode` để show thao tác.
 
 Nói:
 
 > "The New group button is right here. An admin can create a group without touching the database. I will cancel this for now."
 
+> "Test is a demo group used only for assignment; it has no categories by design."
+
 > "In the Test group, the Agents tab shows the group's agents and their capacity. T1 has a limit of 2, T3 has 3, the others have 3."
 
-> "Categories shows which categories route to this group. Business hours feeds the SLA."
+> "Business hours are stored per group for reporting; SLA due dates are calculated from priority: High 8 hours, Medium 24, Low 72."
 
-> "Assignment mode is per group. I set Test to Round-robin for the next part."
+> "Assignment mode is per group. Test is set to Round-robin for the next part."
 
-## A4. Demo data and manual assignment — 1:00
+## A3. Demo data and manual assignment — 1:00
 
 Màn hình:
 
-1. Settings → Demo tools. Turn `Test data` OFF, then ON, để tạo lại 12 ticket Example.
-2. Tickets → search `Example`.
-3. Chọn 3 ticket, gán Agent T6, bấm `Apply changes (3)`.
-4. Mở dropdown một ticket còn lại.
+1. Settings → Demo tools → bấm `Reset last assigned`.
+2. Tickets → search `Example`. Fixture đã có sẵn 12 ticket unassigned.
+3. Đổi dropdown agent của 3 ticket đầu sang Agent T6, bấm `Apply changes (3)`.
+4. Mở dropdown agent của một ticket còn lại.
 
 Nói:
 
-> "I create twelve fresh Example tickets."
-
-> "The agent timestamps are prepared for this run: T4 is the oldest, then T1, T2, T3, T5 and T6. T1 has capacity 2, T3 has 3, the others 3."
+> "I press Reset last assigned in Settings. It sets the demo order and capacity: T4 oldest, then T1, T2, T3, T5, T6; T1 has capacity 2, T3 has 3, the others 3."
 
 > "I assign three tickets to T6 manually."
 
 > "T6 now shows 3/3. The dropdown disables T6, and the API rejects it too."
 
+> "Manual assignment respects capacity: the admin chooses the agent, but a full agent cannot be selected."
 
-## A5. Round-robin and PgAdmin — 1:20
+
+## A4. Round-robin and PgAdmin — 1:20
 
 Màn hình:
 
@@ -110,39 +99,37 @@ Nói:
 
 > "If no agent is available, the ticket stays unassigned."
 
-## A6. Load-based — 1:00
+## A5. Load-based — 1:00
 
 Màn hình:
 
-1. Settings → Demo tools. Turn `Test data` OFF, then ON, để tạo lại 12 ticket Example. Bấm `Reset agent times`.
+1. Settings → Demo tools: tắt `Test data` rồi bật lại để tạo 12 Example mới; bấm `Reset last assigned`.
 2. Groups → Test → Assignment. Chọn Load-based, bấm `Save assignment mode`.
-3. PgAdmin: mở `last_assignment`. Chỉ T1 có last_assigned_at cũ nhất, rồi T2, T3; tất cả open = 0.
-4. Tickets → bấm `Auto-assign (12)`. Không gán tay.
-5. PgAdmin: mở lại `last_assignment`. Chỉ T1 2/2 và T3 2/3.
+3. PgAdmin: mở `last_assignment`. T4 có last_assigned_at cũ nhất, rồi T1, T2, T3, T5, T6; tất cả open = 0.
+4. Tickets → search `Example` → bấm `Auto-assign (12)`. Không gán tay.
+5. PgAdmin: mở lại `last_assignment` và `assignment_order`.
 
 Nói:
 
 > "Now load-based. I do not assign anyone manually this time."
 
-> "I reset the test data and the agent timestamps. T1 has capacity 2, T3 has 3."
+> "I reset the test data and press Reset last assigned. T1 has capacity 2, T3 has 3."
 
-> "At the start, T1 and T3 both have zero load. T1's last assignment is older, so T1 is chosen first; T3 comes later."
+> "At the start all six agents have zero open tickets. T4 has the oldest last_assigned_at, so T4 gets the first ticket; then T1, T2, T3, T5 and T6."
 
-> "After one round, every agent has one open ticket. T1 and T3 are tied again at one. T1 is still older, so T1 gets the next ticket before T3."
+> "After the first six, every agent has one open ticket. The seventh goes to T4 again, because it is the oldest among the tied agents. At the eighth, T1, T2, T3, T5 and T6 all have one open; T1 has the oldest last_assigned_at, so T1 gets it and reaches 2/2. The remaining tickets go to T2, T3, T5 and T6, so they finish at 2/3."
 
-> "T1 reaches 2/2; T3 ends at 2/3."
+> "Load-based compares open ticket count first; when two agents are tied, it uses last_assigned_at, the same key as round-robin."
 
-> "Load-based compares load first; when two agents are tied, it uses last_assigned_at. Round-robin compares last_assigned_at first."
-
-## A7. Escalation and email — 1:30
+## A6. Escalation and email — 1:30
 
 Màn hình:
 
 1. Settings → Demo tools → `Create overdue tickets`.
 2. Tickets → bấm icon `Escalate` có badge 3.
-3. Settings → Email notifications. Chỉ 3 email `Overdue demo` trong outbox.
-4. Mailpit: chỉ 3 email có subject `Overdue demo 1`, `Overdue demo 2`, `Overdue demo 3`; mở một email, chỉ Reply-To.
-5. Reply một email: `Confirmed, the issue is resolved.`
+3. Settings → Email notifications. Ba dòng mới nhất trong outbox là email `Overdue demo` (các assignment email trước đó nằm bên dưới).
+4. Mailpit: search `subject:"Overdue demo"`; mở một email, mở tab Headers, chỉ Reply-To.
+5. Mở terminal, lấy ticket id từ Reply-To rồi chạy `node tools/send-demo-reply.js <ticket-id> "Confirmed, the issue is resolved."` (script gửi từ admin@company.com).
 6. Settings → Email notifications → `Poll inbox now`. Mở ticket, chỉ comment mới.
 
 Nói:
@@ -151,23 +138,27 @@ Nói:
 
 > "When I press Escalate, three emails are queued, one per overdue ticket to the admin."
 
-> "The outbox sends them immediately now, so they are already in Mailpit when I switch."
+> "The worker sends them within fifteen seconds, so they are in Mailpit when I switch."
 
-> "These are the three emails with subjects Overdue demo 1, 2 and 3. Each one has a Reply-To address with the ticket id."
+> "These are the three escalation emails; in the outbox they are the newest three, and in Mailpit I filter by subject because earlier assignment emails are still there. Each one has a Reply-To address with the ticket id."
 
 > "The outbox still tracks attempts; the limit is three."
 
-> "I reply to one email, then press Poll inbox now. The inbound worker checks the sender, removes quoted text, and adds a public comment."
+> "I send the reply from the admin account, then press Poll inbox now. The inbound worker checks the sender, removes quoted text, and adds a public comment."
 
 > "Escalation, email and the ticket comment are one loop."
 
-## A8. Chatbot settings — 0:20, optional
+> "For the demo this is Mailpit on localhost. Production would use a real SMTP provider with SPF/DKIM and IMAP or webhooks; that is in Future Work."
+
+## A7. Chatbot settings — 0:20, optional
 
 Màn hình: Chatbot. Chỉ provider, model, key, `Use the Knowledge Base`, `Chat transcripts`.
 
 Nói:
 
 > "HelpBot uses the DeepSeek API, model deepseek-flash. It does not run a model locally."
+
+> "It is an external OpenAI-compatible API, so a local model can replace it later without changing retrieval."
 
 > "Provider, model and key are runtime settings."
 
@@ -185,7 +176,7 @@ Nói:
 
 > "The list has status, priority, category and created date."
 
-> "Opening a ticket shows the assigned agent, the public conversation and the history."
+> "Opening a ticket shows its status, the assigned agent when there is one, the public conversation and the history."
 
 > "The requester cannot see other requesters' tickets or internal notes."
 
@@ -281,7 +272,7 @@ Nói:
 
 Màn hình:
 
-1. Admin → Knowledge Base, mở bài `How to fix a paper jam in the office printer`. Chỉ Published.
+1. Đăng nhập lại `admin@company.com`. Mở Knowledge Base, mở bài `How to fix a paper jam in the office printer`. Chỉ Published.
 2. Chatbot, chỉ `Use the Knowledge Base` đang bật.
 3. PgAdmin: mở `helpbot_sources`.
 
@@ -297,7 +288,7 @@ Nói:
 
 ## D2. KB question — 0:25
 
-Màn hình: nếu có API key, mở chat HelpBot và hỏi `The printer says paper jam but I cannot see any paper. What should I do?` Nếu chưa có key, chỉ bài KB và `helpbot_sources`.
+Màn hình: mở chat HelpBot và hỏi `The printer says paper jam but I cannot see any paper. What should I do?`
 
 Nói:
 
@@ -305,11 +296,9 @@ Nói:
 
 > "The article is the only source, so the answer follows its steps."
 
-> "With the Knowledge Base off, there is no source for this question."
-
 ## D3. Conversation question — 0:25
 
-Màn hình: hỏi `Some keys on my keyboard are not working. What should I do?` Nếu chưa có key, mở ticket keyboard và `helpbot_sources`.
+Màn hình: hỏi `Some keys on my keyboard are not working. What should I do?`
 
 Nói:
 
@@ -335,15 +324,15 @@ Nói:
 
 Hỏi: Round-robin chọn agent thế nào?
 
-> "Active agents below capacity are sorted by last_assigned_at, oldest first. Ties go by user id. The first agent gets the ticket, then moves to the back. Overdue tickets are not auto-assigned."
+> "Active agents below capacity are sorted by last_assigned_at, oldest first. Ties go by user id. The first agent gets the ticket, then moves to the back. Overdue tickets are not auto-assigned. In the demo, T4 is oldest, so T4 gets the first ticket."
 
 Hỏi: Load-based khác gì?
 
-> "Load-based sorts by open ticket count first, then by last_assigned_at. Round-robin sorts by last_assigned_at first. Both respect capacity."
+> "Load-based sorts by open ticket count first, then by last_assigned_at. Round-robin sorts by last_assigned_at first. Both respect capacity. In the demo, after the first round all agents have one open; T1 has the oldest last_assigned_at, so T1 gets the next ticket, fills 2/2, and T3 later reaches 2/3."
 
-Hỏi: Vì sao T6 không nhận ticket?
+Hỏi: Vì sao T6 không nhận ticket trong round-robin?
 
-> "T6 was at 3/3 after the manual assignments, so it was removed from the candidates."
+> "T6 was at 3/3 after the manual assignments, so it was removed from the candidates. In load-based there is no manual T6 assignment, so T6 receives two tickets."
 
 Hỏi: Manual assignment có kiểm tra capacity không?
 
@@ -364,6 +353,18 @@ Hỏi: Vì sao dùng outbox?
 Hỏi: HelpBot lấy nguồn từ đâu?
 
 > "Only published KB articles and resolved tickets that an agent allowed. No source means the fixed fallback."
+
+Hỏi: KB và HelpBot liên hệ thế nào?
+
+> "The KB is the curated corpus. HelpBot retrieves only published articles, plus resolved tickets the agent approved. The taxonomy is the same, so knowledge and routing stay aligned."
+
+Hỏi: Vì sao Chatbot dùng API thay vì model local?
+
+> "The thesis focuses on retrieval and grounding, not on training or serving a model. The API avoids GPU infrastructure and keeps provider, model and key configurable; the endpoint is OpenAI-compatible, so a local model can replace it later."
+
+Hỏi: Email production khác gì demo?
+
+> "The demo uses Mailpit on localhost. Production needs a real SMTP provider with SPF/DKIM, a real reply domain, and IMAP idle or webhooks instead of polling, plus bounce handling. That is the Future Work section."
 
 Hỏi: Hệ thống chỉ dùng cho IT à?
 
