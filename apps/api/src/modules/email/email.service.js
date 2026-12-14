@@ -4,6 +4,7 @@ const pool = require('../../config/db');
 const settingService = require('../settings/setting.service');
 
 const MAX_ATTEMPTS = 3;
+let outboxRunning = false;
 
 function escapeHtml(value) {
   return String(value || '')
@@ -111,59 +112,74 @@ async function enqueueMany(items) {
     created.push(rows[0]);
   }
 
+  if (created.length) {
+    setImmediate(() => {
+      processOutbox().catch((err) => {
+        console.error('Email immediate send failed:', err.message);
+      });
+    });
+  }
+
   return created;
 }
 
 async function processOutbox(limit = 20) {
-  const config = await settingService.getEmailConfig();
-  if (!config.enabled || !config.host) return { sent: 0, failed: 0, skipped: true };
+  if (outboxRunning) return { sent: 0, failed: 0, skipped: true };
+  outboxRunning = true;
 
-  const { rows } = await pool.query(
-    `SELECT *
-     FROM email_outbox
-     WHERE status IN ('pending', 'failed') AND attempts < $1
-     ORDER BY created_at ASC, id ASC
-     LIMIT $2`,
-    [MAX_ATTEMPTS, limit]
-  );
+  try {
+    const config = await settingService.getEmailConfig();
+    if (!config.enabled || !config.host) return { sent: 0, failed: 0, skipped: true };
 
-  if (!rows.length) return { sent: 0, failed: 0 };
+    const { rows } = await pool.query(
+      `SELECT *
+       FROM email_outbox
+       WHERE status IN ('pending', 'failed') AND attempts < $1
+       ORDER BY created_at ASC, id ASC
+       LIMIT $2`,
+      [MAX_ATTEMPTS, limit]
+    );
 
-  const transport = await createTransport(config);
-  let sent = 0;
-  let failed = 0;
+    if (!rows.length) return { sent: 0, failed: 0 };
 
-  for (const email of rows) {
-    try {
-      await transport.sendMail({
-        from: config.from,
-        to: email.to_email,
-        ...(email.reply_to ? { replyTo: email.reply_to } : {}),
-        subject: email.subject,
-        html: email.html,
-        text: email.text_body,
-        messageId: email.message_id,
-      });
-      await pool.query(
-        `UPDATE email_outbox
-         SET status = 'sent', attempts = attempts + 1, sent_at = now(), last_error = NULL
-         WHERE id = $1`,
-        [email.id]
-      );
-      sent += 1;
-    } catch (err) {
-      await pool.query(
-        `UPDATE email_outbox
-         SET status = 'failed', attempts = attempts + 1, last_error = $2
-         WHERE id = $1`,
-        [email.id, String(err.message || 'Send failed').slice(0, 500)]
-      );
-      failed += 1;
+    const transport = await createTransport(config);
+    let sent = 0;
+    let failed = 0;
+
+    for (const email of rows) {
+      try {
+        await transport.sendMail({
+          from: config.from,
+          to: email.to_email,
+          ...(email.reply_to ? { replyTo: email.reply_to } : {}),
+          subject: email.subject,
+          html: email.html,
+          text: email.text_body,
+          messageId: email.message_id,
+        });
+        await pool.query(
+          `UPDATE email_outbox
+           SET status = 'sent', attempts = attempts + 1, sent_at = now(), last_error = NULL
+           WHERE id = $1`,
+          [email.id]
+        );
+        sent += 1;
+      } catch (err) {
+        await pool.query(
+          `UPDATE email_outbox
+           SET status = 'failed', attempts = attempts + 1, last_error = $2
+           WHERE id = $1`,
+          [email.id, String(err.message || 'Send failed').slice(0, 500)]
+        );
+        failed += 1;
+      }
     }
-  }
 
-  transport.close();
-  return { sent, failed };
+    transport.close();
+    return { sent, failed };
+  } finally {
+    outboxRunning = false;
+  }
 }
 
 async function sendTestEmail({ to }) {

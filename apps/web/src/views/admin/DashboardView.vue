@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { computed, onUnmounted, onMounted, ref } from 'vue'
 import { Bar, Doughnut } from 'vue-chartjs'
 import {
@@ -251,7 +251,7 @@ function switchRange(key) {
         </div>
 
         <div class="card">
-          <h3>Workload by technician</h3>
+          <h3>Workload by agent</h3>
           <div class="chart-box">
             <Bar :data="techChart" :options="horizontalOptions" />
           </div>
@@ -305,3 +305,4 @@ function switchRange(key) {
     </template>
   </div>
 </template>
+

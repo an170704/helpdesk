@@ -7,3 +7,10 @@ venv/
 dist/
 .vscode/
 uploads/
+
+# local tools / generated files
+LibreOffice_*/
+tools/lessmsi/
+deck_build/lo_profile/
+deck_build/render*/
+~$*

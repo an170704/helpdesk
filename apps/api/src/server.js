@@ -6,8 +6,8 @@ const inboundService = require('./modules/email/inbound.service');
 
 const PORT = process.env.PORT || 3000;
 const ESCALATION_INTERVAL_MS = 5 * 60 * 1000;
-const EMAIL_INTERVAL_MS = 15 * 1000;
-const INBOUND_INTERVAL_MS = 20 * 1000;
+const EMAIL_INTERVAL_MS = 2 * 1000;
+const INBOUND_INTERVAL_MS = 5 * 1000;
 
 app.listen(PORT, () => {
   console.log(`API running at http://localhost:${PORT}`);
