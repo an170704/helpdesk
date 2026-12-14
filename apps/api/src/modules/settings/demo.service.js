@@ -1,6 +1,7 @@
 const pool = require('../../config/db');
 const AppError = require('../../utils/AppError');
 const settingService = require('./setting.service');
+const notificationService = require('../notifications/notification.service');
 
 const TEST_GROUP_NAME = 'Test';
 const TEST_TICKET_COUNT = 12;
@@ -194,6 +195,7 @@ async function resetAutoAssignAgents() {
 async function createOverdueDemoTickets(adminId) {
   const client = await pool.connect();
   let created = 0;
+  const createdTickets = [];
 
   try {
     await client.query('BEGIN');
@@ -211,6 +213,11 @@ async function createOverdueDemoTickets(adminId) {
       throw new AppError(404, 'No demo group found (Test or General)');
     }
 
+    const requester = (
+      await client.query("SELECT id FROM users WHERE email = 'user@company.com'")
+    ).rows[0];
+    const creatorId = requester ? requester.id : adminId;
+
     await client.query("DELETE FROM tickets WHERE subject ILIKE 'Overdue demo %'");
 
     for (let index = 1; index <= 3; index += 1) {
@@ -226,7 +233,7 @@ async function createOverdueDemoTickets(adminId) {
         [
           `Overdue demo ${index}`,
           `Escalation demo ticket ${index}: its SLA due date is already in the past.`,
-          adminId,
+          creatorId,
           group.id,
         ]
       );
@@ -234,9 +241,10 @@ async function createOverdueDemoTickets(adminId) {
       await client.query(
         `INSERT INTO ticket_history (ticket_id, actor_id, action, to_status, created_at)
          VALUES ($1, $2, 'created', 'pending', now() - interval '3 hours')`,
-        [rows[0].id, adminId]
+        [rows[0].id, creatorId]
       );
 
+      createdTickets.push({ id: rows[0].id, subject: `Overdue demo ${index}` });
       created += 1;
     }
 
@@ -246,6 +254,20 @@ async function createOverdueDemoTickets(adminId) {
     throw err;
   } finally {
     client.release();
+  }
+
+  // The real scheduler notifies admins when a ticket becomes overdue. For the
+  // demo, send that notification immediately after the tickets are committed.
+  for (const ticket of createdTickets) {
+    try {
+      await notificationService.notifyAdmins(null, {
+        type: 'overdue',
+        ticketId: ticket.id,
+        message: `Ticket #${ticket.id} is overdue: ${ticket.subject}`,
+      });
+    } catch (err) {
+      console.error('Overdue demo notification failed:', err.message);
+    }
   }
 
   return { created };

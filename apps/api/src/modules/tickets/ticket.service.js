@@ -229,11 +229,17 @@ async function escalateOverdueTickets({ actorId = null } = {}) {
         message: `Ticket #${ticket.id} is overdue and has been escalated: ${ticket.subject}`,
       });
     }
-    await notificationService.notifyAdmins(null, {
-      type: 'escalated',
-      ticketId: ticket.id,
-      message: `Overdue ticket escalated: #${ticket.id} ${ticket.subject}`,
-    });
+    const overdueNotice = await pool.query(
+      "SELECT 1 FROM notifications WHERE ticket_id = $1 AND type = 'overdue' LIMIT 1",
+      [ticket.id]
+    );
+    if (!overdueNotice.rows.length) {
+      await notificationService.notifyAdmins(null, {
+        type: 'escalated',
+        ticketId: ticket.id,
+        message: `Overdue ticket escalated: #${ticket.id} ${ticket.subject}`,
+      });
+    }
   }
 
   return escalated;
