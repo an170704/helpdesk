@@ -12,6 +12,7 @@ IT chỉ là ví dụ. Hệ thống là helpdesk nội bộ, dùng được cho 
 - Bật `Test data` ON nếu chưa có 12 ticket Example, rồi chạy `database/demo_defense_state.sql` **một lần** để tạo 3 view, assign ticket VPN `#42`, dọn ticket Test cũ và reset keyboard.
 - Trước mỗi lượt auto-assign: Admin → Settings → Demo tools → **Reset last assigned**. Nút này set T4 oldest, rồi T1, T2, T3, T5, T6; T1 capacity 2, T3 capacity 3; Test group Round-robin.
 - PgAdmin mở sẵn ba view sau khi chạy fixture.
+- Nếu group `Facilities` còn từ lần chạy trước, xóa nó trong Groups trước khi demo (group chưa có ticket nên xóa được).
 - Mở sẵn Mailpit; phần email sẽ lọc theo subject `Overdue demo`.
 - Kiểm tra LLM API key trong Chatbot settings trước khi demo; D2/D3 cần key để chat trực tiếp.
 - Mở terminal tại thư mục repo, chuẩn bị lệnh `node tools/send-demo-reply.js <ticket-id> "Confirmed, the issue is resolved."` cho phần email.
@@ -37,21 +38,26 @@ Nói:
 
 > "Changing the time filter recalculates every tile and chart."
 
-## A2. Groups — 0:45
+## A2. Groups, categories and routing — 1:20
 
-Màn hình: Groups. Bấm `New group`, xem form, Cancel. Mở Test. Xem Agents → Business hours → Assignment. Test đang Round-robin (fixture đã set); bấm `Save assignment mode` để show thao tác.
+Màn hình:
+
+1. Groups → `New group`. Name `Facilities`; Description `Workplace and facility requests`; bấm `Create`.
+2. Mở `Facilities` → tab `Categories`. Nhập `Meeting room`, bấm `Add`. Xem nhanh tab `Agents`, rồi tab `Assignment`.
+3. Tickets → `New ticket`. Mở dropdown `Group`, chỉ group `Facilities` và dòng `» Facilities > Meeting room`; bấm `Cancel`.
+4. Quay lại Groups → `Test`. Xem `Agents` (T1 capacity 2, T3 capacity 3), `Business hours`, `Assignment` (Round-robin).
 
 Nói:
 
-> "The New group button is right here. An admin can create a group without touching the database. I will cancel this for now."
+> "An admin can create a group without touching the database. I create Facilities for workplace requests."
 
-> "Test is a demo group used only for assignment; it has no categories by design."
+> "A category belongs to exactly one group. I add Meeting room, so it is owned by Facilities. Agents can be added in the Agents tab, and assignment mode and business hours are configured per group."
 
-> "In the Test group, the Agents tab shows the group's agents and their capacity. T1 has a limit of 2, T3 has 3, the others have 3."
+> "On the ticket form, the requester can choose either the group or the category. Both appear here: Facilities, and Facilities > Meeting room. Picking the category routes the ticket to its owning group; picking only the group leaves the category empty."
+
+> "I cancel this form. For the auto-assignment demo I use the Test group: T1 has capacity 2, T3 has 3, the others 3, and the mode is Round-robin."
 
 > "Business hours are stored per group for reporting; SLA due dates are calculated from priority: High 8 hours, Medium 24, Low 72."
-
-> "Assignment mode is per group. Test is set to Round-robin for the next part."
 
 ## A3. Demo data and manual assignment — 1:00
 
