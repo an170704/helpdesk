@@ -28,7 +28,7 @@ Màn hình: mở Dashboard. Chỉ hàng tile, dải SLA, các card bên dưới.
 
 Nói:
 
-> "The presentation covered the routing model. In the running system, I'll start with the admin dashboard."
+> "The presentation covered the routing model. I'll start with the admin dashboard."
 
 > "The top row has six tiles: Unresolved, Due today, Overdue, Open (in progress), Unassigned, and Resolved."
 
@@ -45,19 +45,17 @@ Màn hình:
 1. Groups → `New group`. Name `Facilities`; Description `Workplace and facility requests`; bấm `Create`.
 2. Mở `Facilities` → tab `Categories`. Nhập `Meeting room`, bấm `Add`. Xem nhanh tab `Agents`, rồi tab `Assignment`.
 3. Tickets → `New ticket`. Mở dropdown `Group`, chỉ group `Facilities` và dòng `» Facilities > Meeting room`; bấm `Cancel`.
-4. Quay lại Groups → `Test`. Xem `Agents` (T1 capacity 2, T3 capacity 3), `Business hours`, `Assignment` (Round-robin).
+4. Quay lại Groups → `Test`. Xem `Agents` (T1 capacity 2, T3 capacity 3) và `Assignment` (Round-robin).
 
 Nói:
 
-> "An admin can create a group without touching the database. I create Facilities for workplace requests."
+> "An admin can create a group without touching the database. Facilities is created here for workplace requests."
 
-> "A category belongs to exactly one group. I add Meeting room, so it is owned by Facilities. Agents can be added in the Agents tab, and assignment mode and business hours are configured per group."
+> "A category belongs to exactly one group. Meeting room is added here, so it is owned by Facilities. Agents can be added in the Agents tab, and the assignment mode is configured per group."
 
 > "On the ticket form, the requester can choose either the group or the category. Both appear here: Facilities, and Facilities > Meeting room. Picking the category routes the ticket to its owning group; picking only the group leaves the category empty."
 
-> "I cancel this form. For the auto-assignment demo I use the Test group: T1 has capacity 2, T3 has 3, the others 3, and the mode is Round-robin."
-
-> "Business hours are stored per group for reporting; SLA due dates are calculated from priority: High 8 hours, Medium 24, Low 72."
+> "This form is cancelled. For the auto-assignment demo, the Test group is used: T1 capacity 2, T3 capacity 3, the others 3, mode Round-robin."
 
 ## A3. Demo data and manual assignment — 1:00
 
@@ -70,14 +68,13 @@ Màn hình:
 
 Nói:
 
-> "I press Reset last assigned in Settings. It sets the demo order and capacity: T4 oldest, then T1, T2, T3, T5, T6; T1 has capacity 2, T3 has 3, the others 3."
+> "I press Reset last assigned. This resets the demo timestamps and capacity for the Test group."
 
-> "I assign three tickets to T6 manually."
+> "Three tickets go to T6 manually."
 
 > "T6 now shows 3/3. The dropdown disables T6, and the API rejects it too."
 
 > "Manual assignment respects capacity: the admin chooses the agent, but a full agent cannot be selected."
-
 
 ## A4. Round-robin and PgAdmin — 1:20
 
@@ -89,21 +86,15 @@ Màn hình:
 
 Nói:
 
-> "This is the proof for round-robin."
+> "Round-robin works like a rotation: the agent who has waited the longest takes the next ticket."
 
-> "In last_assignment, T4 has the oldest last_assigned_at. T6 is at 3/3."
+> "T4 has the oldest timestamp, so T4 starts. T6 already has three open tickets, so it sits out."
 
-> "Round-robin picks the oldest timestamp. T4 gets the first ticket. T6 is skipped because it is full."
+> "I press Auto-assign, and the nine tickets go around the group. The first three rows are the manual T6 assignments; the rest show the rotation."
 
-> "I press Auto-assign. Nine tickets are assigned."
+> "The rotation stops at capacity: T1 reaches 2/2 and drops out; T4, T2 and T3 finish at 2/3; T5 at 1/3; T6 stays at 3/3."
 
-> "In assignment_order, the first three rows are my manual T6 assignments. The remaining nine are T4, T1, T2, T3, T5, T4, T1, T2, T3."
-
-> "T1 reaches 2/2 at its second assignment, so it is skipped afterwards. T4 and T2 and T3 get two tickets, T5 gets one, and T6 stays at three."
-
-> "After each assignment, the agent moves to the back. T6 never enters because it is full."
-
-> "If no agent is available, the ticket stays unassigned."
+> "If every agent is full, the ticket stays unassigned."
 
 ## A5. Load-based — 1:00
 
@@ -117,44 +108,60 @@ Màn hình:
 
 Nói:
 
-> "Now load-based. I do not assign anyone manually this time."
+> "Now load-based. No manual assignment this time."
 
-> "I reset the test data and press Reset last assigned. T1 has capacity 2, T3 has 3."
+> "The test data and timestamps are reset first."
 
-> "At the start all six agents have zero open tickets. T4 has the oldest last_assigned_at, so T4 gets the first ticket; then T1, T2, T3, T5 and T6."
+> "Load-based asks a different question: who is least busy right now? It picks the agent with the fewest open tickets; if several are tied, the oldest last assignment breaks the tie."
 
-> "After the first six, every agent has one open ticket. The seventh goes to T4 again, because it is the oldest among the tied agents. At the eighth, T1, T2, T3, T5 and T6 all have one open; T1 has the oldest last_assigned_at, so T1 gets it and reaches 2/2. The remaining tickets go to T2, T3, T5 and T6, so they finish at 2/3."
+> "Everyone starts at zero, so T4 is still first because its timestamp is oldest. After one round, all six have one ticket."
 
-> "Load-based compares open ticket count first; when two agents are tied, it uses last_assigned_at, the same key as round-robin."
+> "T4 takes the next because it is oldest among the tied agents. T1 takes the following one, reaches 2/2, and drops out; T2, T3, T5 and T6 finish at 2/3."
+
+> "Round-robin rotates by time; load-based balances workload first, then uses time as the tie-breaker."
+
 
 ## A6. Escalation and email — 1:30
 
-Màn hình:
+**1. Create overdue tickets**
 
-1. Settings → Demo tools → `Create overdue tickets`.
-2. Tickets → bấm icon `Escalate` có badge 3.
-3. Settings → Email notifications. Ba dòng mới nhất trong outbox là email `Overdue demo` (các assignment email trước đó nằm bên dưới).
-4. Mailpit: search `subject:"Overdue demo"`; mở một email, mở tab Headers, chỉ Reply-To.
-5. Mở terminal, lấy ticket id từ Reply-To rồi chạy `node tools/send-demo-reply.js <ticket-id> "Confirmed, the issue is resolved."` (script gửi từ admin@company.com).
-6. Settings → Email notifications → `Poll inbox now`. Mở ticket, chỉ comment mới.
+Settings → Demo tools → `Create overdue tickets`.
 
-Nói:
+> "Three tickets are now overdue, and none has been escalated yet."
 
-> "These are three overdue tickets."
+**2. Escalate**
 
-> "When I press Escalate, three emails are queued, one per overdue ticket to the admin."
+Tickets → bấm `Escalate` (badge 3).
 
-> "The worker sends them within fifteen seconds, so they are in Mailpit when I switch."
+> "Escalate marks them and queues one email per ticket to the admin."
 
-> "These are the three escalation emails; in the outbox they are the newest three, and in Mailpit I filter by subject because earlier assignment emails are still there. Each one has a Reply-To address with the ticket id."
+**3. Check the outbox**
 
-> "The outbox still tracks attempts; the limit is three."
+Settings → Email notifications. Nếu email `Overdue demo` còn pending, bấm `Process pending now`.
 
-> "I send the reply from the admin account, then press Poll inbox now. The inbound worker checks the sender, removes quoted text, and adds a public comment."
+> "The outbox sends them in the background. This button flushes the queue if needed."
 
-> "Escalation, email and the ticket comment are one loop."
+**4. Open Mailpit**
 
-> "For the demo this is Mailpit on localhost. Production would use a real SMTP provider with SPF/DKIM and IMAP or webhooks; that is in Future Work."
+Mailpit → search `subject:"Overdue demo"` → mở một email → tab `Headers`, chỉ `Reply-To`.
+
+> "These are the three escalation emails. Earlier assignment emails are still there, so the list is filtered by subject. Each one has a Reply-To address with the ticket id."
+
+**5. Send the reply**
+
+Terminal → chạy `node tools/send-demo-reply.js <ticket-id> "Confirmed, the issue is resolved."`
+
+> "The reply is sent from the admin account to that Reply-To address."
+
+**6. Poll the inbox**
+
+Settings → Email notifications → `Poll inbox now` → mở ticket, chỉ comment mới.
+
+> "Poll inbox now pulls the reply in. The sender is checked, quoted text is removed, and the reply becomes a public comment."
+
+**7. Close the loop**
+
+> "Escalation, email and the ticket comment are one loop. The demo uses Mailpit on localhost; production would use a real SMTP provider with SPF/DKIM and IMAP or webhooks, as in Future Work."
 
 ## A7. Chatbot settings — 0:20, optional
 
@@ -202,7 +209,7 @@ Nói:
 
 > "The AI suggestion is optional. The requester applies it with the check mark, or chooses manually."
 
-> "I choose Network and WiFi. The ticket goes to Network."
+> "Network and WiFi are chosen. The ticket goes to Network."
 
 > "Network is a manual group, so the ticket waits for an admin. The requester still sees the status and history."
 
@@ -262,11 +269,11 @@ Nói:
 
 > "The internal note is hidden from the requester."
 
-> "There is no published KB article for this issue, so I do not insert one."
+> "There is no published KB article for this issue, so no article is inserted."
 
 > "Back in the queue, I press Resolve. Now the ticket is resolved, and HelpBot learning appears."
 
-> "I allow HelpBot to use the conversation and save."
+> "The conversation is allowed for HelpBot and saved."
 
 > "Only the public part of the ticket becomes a source: subject, description, public replies and resolution summary. The internal note does not."
 
