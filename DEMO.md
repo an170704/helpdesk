@@ -58,7 +58,7 @@ Nói:
 
 > "The New group button is right here. An admin can create a group without touching the database. I will cancel this for now."
 
-> "In the Test group, the Agents tab shows the group's agents and each agent's open tickets over capacity."
+> "In the Test group, the Agents tab shows the group's agents and their capacity. T1 has a limit of 2, T3 has 3, the others have 3."
 
 > "Categories shows which categories route to this group. Business hours feeds the SLA."
 
@@ -68,20 +68,21 @@ Nói:
 
 Màn hình:
 
-1. Settings → Demo tools. Turn `Test data` OFF, then ON, để tạo lại 12 ticket Example. Bấm `Reset agent times`.
+1. Settings → Demo tools. Turn `Test data` OFF, then ON, để tạo lại 12 ticket Example.
 2. Tickets → search `Example`.
 3. Chọn 3 ticket, gán Agent T6, bấm `Apply changes (3)`.
 4. Mở dropdown một ticket còn lại.
 
 Nói:
 
-> "I reset the demo data here. Twelve Example tickets, and the agent timestamps."
+> "I create twelve fresh Example tickets."
+
+> "The agent timestamps are prepared for this run: T4 is the oldest, then T1, T2, T3, T5 and T6. T1 has capacity 2, T3 has 3, the others 3."
 
 > "I assign three tickets to T6 manually."
 
 > "T6 now shows 3/3. The dropdown disables T6, and the API rejects it too."
 
-> "Manual assignment still respects capacity. The admin chooses the agent, not the limit."
 
 ## A5. Round-robin and PgAdmin — 1:20
 
@@ -95,37 +96,43 @@ Nói:
 
 > "This is the proof for round-robin."
 
-> "In last_assignment, T1 has the oldest last_assigned_at. T6 is at 3/3."
+> "In last_assignment, T4 has the oldest last_assigned_at. T6 is at 3/3."
 
-> "Round-robin picks the oldest timestamp. T1 gets the first ticket. T6 is skipped because it is full."
+> "Round-robin picks the oldest timestamp. T4 gets the first ticket. T6 is skipped because it is full."
 
 > "I press Auto-assign. Nine tickets are assigned."
 
-> "In assignment_order, the first three rows are my manual T6 assignments. The remaining nine are T1, T2, T3, T4, T5, T1, T2, T3, T4."
+> "In assignment_order, the first three rows are my manual T6 assignments. The remaining nine are T4, T1, T2, T3, T5, T4, T1, T2, T3."
+
+> "T1 reaches 2/2 at its second assignment, so it is skipped afterwards. T4 and T2 and T3 get two tickets, T5 gets one, and T6 stays at three."
 
 > "After each assignment, the agent moves to the back. T6 never enters because it is full."
 
 > "If no agent is available, the ticket stays unassigned."
 
-## A6. Load-based — 0:40
+## A6. Load-based — 1:00
 
 Màn hình:
 
-1. Groups → Test → Assignment. Chọn Load-based, bấm `Save assignment mode`.
-2. Tickets → `New ticket`. Contact `user@company.com`; Subject `Load-based test`; Group Test → General IT; Priority Medium; Description; bấm `Create ticket`.
-3. Tickets → search `Load-based test`. Bấm `Auto-assign (1)`.
+1. Settings → Demo tools. Turn `Test data` OFF, then ON, để tạo lại 12 ticket Example. Bấm `Reset agent times`.
+2. Groups → Test → Assignment. Chọn Load-based, bấm `Save assignment mode`.
+3. PgAdmin: mở `last_assignment`. Chỉ T1 có last_assigned_at cũ nhất, rồi T2, T3; tất cả open = 0.
+4. Tickets → bấm `Auto-assign (12)`. Không gán tay.
+5. PgAdmin: mở lại `last_assignment`. Chỉ T1 2/2 và T3 2/3.
 
 Nói:
 
-> "Load-based uses a different key: fewest open tickets first."
+> "Now load-based. I do not assign anyone manually this time."
 
-> "At this point, T1 to T4 have two open tickets, T5 has one, and T6 has three."
+> "I reset the test data and the agent timestamps. T1 has capacity 2, T3 has 3."
 
-> "The next ticket should go to T5."
+> "At the start, T1 and T3 both have zero load. T1's last assignment is older, so T1 is chosen first; T3 comes later."
 
-> "I create one ticket in Test, then auto-assign. It goes to T5."
+> "After one round, every agent has one open ticket. T1 and T3 are tied again at one. T1 is still older, so T1 gets the next ticket before T3."
 
-> "That is the difference from round-robin."
+> "T1 reaches 2/2; T3 ends at 2/3."
+
+> "Load-based compares load first; when two agents are tied, it uses last_assigned_at. Round-robin compares last_assigned_at first."
 
 ## A7. Escalation and email — 1:30
 
@@ -133,8 +140,8 @@ Màn hình:
 
 1. Settings → Demo tools → `Create overdue tickets`.
 2. Tickets → bấm icon `Escalate` có badge 3.
-3. Settings → Email notifications. Chỉ 3 email escalation mới nhất. Bấm `Process pending now`.
-4. Mailpit: chỉ 3 email mới nhất gửi cho admin và Reply-To.
+3. Settings → Email notifications. Chỉ 3 email `Overdue demo` trong outbox.
+4. Mailpit: chỉ 3 email có subject `Overdue demo 1`, `Overdue demo 2`, `Overdue demo 3`; mở một email, chỉ Reply-To.
 5. Reply một email: `Confirmed, the issue is resolved.`
 6. Settings → Email notifications → `Poll inbox now`. Mở ticket, chỉ comment mới.
 
@@ -142,15 +149,15 @@ Nói:
 
 > "These are three overdue tickets."
 
-> "When I press Escalate, three emails are queued, one per ticket to the admin."
+> "When I press Escalate, three emails are queued, one per overdue ticket to the admin."
 
-> "I process the queue now, and then they are sent."
+> "The outbox sends them immediately now, so they are already in Mailpit when I switch."
 
-> "The outbox tracks status and attempts; the limit is three."
+> "These are the three emails with subjects Overdue demo 1, 2 and 3. Each one has a Reply-To address with the ticket id."
 
-> "In Mailpit, each email has a Reply-To address with the ticket id."
+> "The outbox still tracks attempts; the limit is three."
 
-> "I reply, then press Poll inbox now. The inbound worker checks the sender, removes quoted text, and adds a public comment."
+> "I reply to one email, then press Poll inbox now. The inbound worker checks the sender, removes quoted text, and adds a public comment."
 
 > "Escalation, email and the ticket comment are one loop."
 

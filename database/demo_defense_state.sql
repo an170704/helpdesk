@@ -1,0 +1,99 @@
+-- HurtDesk defense demo state.
+-- This is a demo fixture, not a production migration.
+-- It prepares the Test group for the round-robin and load-based parts
+-- described in DEMO.md. Run it before the defense demo.
+
+BEGIN;
+
+-- 1. Test group starts in round-robin mode.
+UPDATE groups
+SET assignment_mode = 'round_robin'
+WHERE id = 16;
+
+-- 2. Agent capacities:
+--    T1 = 2, T3 = 3, the other Test agents = 3.
+UPDATE users
+SET max_open_tickets = CASE id
+  WHEN 68 THEN 2
+  ELSE 3
+END
+WHERE id IN (68, 69, 70, 71, 72, 78);
+
+-- 3. Round-robin order:
+--    T4 is the oldest, followed by T1, T2, T3, T5, T6.
+UPDATE users
+SET last_assigned_at = now() - (CASE id
+  WHEN 71 THEN interval '6 hours'  -- T4
+  WHEN 68 THEN interval '5 hours'  -- T1
+  WHEN 69 THEN interval '4 hours'  -- T2
+  WHEN 70 THEN interval '3 hours'  -- T3
+  WHEN 72 THEN interval '2 hours'  -- T5
+  WHEN 78 THEN interval '1 hour'   -- T6
+END)
+WHERE id IN (68, 69, 70, 71, 72, 78);
+
+-- 4. Example tickets start unassigned and due in two days.
+UPDATE tickets
+SET assigned_to = NULL,
+    group_id = 16,
+    status = 'pending',
+    escalated_at = NULL,
+    due_at = now() + interval '2 days',
+    updated_at = now()
+WHERE subject ILIKE 'Example%';
+
+-- 5. The keyboard ticket used in the Agent demo.
+UPDATE tickets
+SET status = 'in_progress',
+    assigned_to = 5,
+    group_id = 2,
+    category_id = 18,
+    resolution = NULL,
+    bot_usable = FALSE,
+    escalated_at = NULL,
+    resolved_at = NULL,
+    closed_at = NULL,
+    due_at = now() + interval '2 days',
+    updated_at = now()
+WHERE id = 62;
+
+-- 6. Remove a temporary test ticket from earlier runs, if it exists.
+DELETE FROM tickets
+WHERE subject = 'Bluetooth headset crackles during Teams calls';
+
+COMMIT;
+
+-- 7. PgAdmin views used during the demo.
+CREATE OR REPLACE VIEW last_assignment AS
+SELECT u.full_name AS agent,
+       u.max_open_tickets AS capacity,
+       count(t.id) FILTER (
+         WHERE t.status IN ('pending', 'in_progress')
+       ) AS open,
+       u.last_assigned_at
+FROM users u
+LEFT JOIN tickets t ON t.assigned_to = u.id
+WHERE u.id IN (68, 69, 70, 71, 72, 78)
+GROUP BY u.id
+ORDER BY u.last_assigned_at, u.id;
+
+CREATE OR REPLACE VIEW assignment_order AS
+SELECT t.id,
+       t.subject,
+       u.full_name AS agent,
+       t.updated_at
+FROM tickets t
+JOIN users u ON u.id = t.assigned_to
+WHERE t.subject ILIKE 'Example%'
+ORDER BY t.updated_at, t.id;
+
+CREATE OR REPLACE VIEW helpbot_sources AS
+SELECT 'KB article' AS source, id, title AS name
+FROM kb_articles
+WHERE is_published = TRUE
+UNION ALL
+SELECT 'Resolved ticket', id, subject
+FROM tickets
+WHERE bot_usable = TRUE
+  AND status IN ('resolved', 'closed')
+ORDER BY source, id;
