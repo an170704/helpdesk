@@ -44,6 +44,7 @@ function toggle() {
 }
 
 function choose(option) {
+  if (option.disabled) return
   emit('update:modelValue', option.value)
   closeMenu()
   trigger.value?.focus()
@@ -147,6 +148,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
       <span class="ui-select-value" :class="{ placeholder: !selectedOption }">
         {{ selectedOption ? selectedOption.label : placeholder }}
       </span>
+      <span
+        v-if="selectedOption && selectedOption.badge"
+        class="badge"
+        :class="selectedOption.badge.class"
+        :title="selectedOption.badge.title || ''"
+      >{{ selectedOption.badge.text }}</span>
       <svg class="ui-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="m6 9 6 6 6-6" />
       </svg>
@@ -158,13 +165,22 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
         :key="String(option.value)"
         type="button"
         class="ui-select-option"
-        :class="{ selected: index === selectedIndex, active: index === activeIndex }"
+        :class="{ selected: index === selectedIndex, active: index === activeIndex, disabled: option.disabled }"
         role="option"
         :aria-selected="index === selectedIndex"
-        @mouseenter="activeIndex = index"
+        :disabled="option.disabled"
+        @mouseenter="!option.disabled && (activeIndex = index)"
         @click="choose(option)"
       >
-        {{ option.label }}
+        <span class="ui-select-option-row">
+          <span class="ui-select-option-label">{{ option.label }}</span>
+          <span
+            v-if="option.badge"
+            class="badge"
+            :class="option.badge.class"
+            :title="option.badge.title || ''"
+          >{{ option.badge.text }}</span>
+        </span>
       </button>
       <p v-if="!options.length" class="ui-select-empty">No options</p>
     </div>

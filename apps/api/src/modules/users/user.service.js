@@ -248,10 +248,18 @@ async function findGroupsForUser(userId) {
 
 async function findTechnicians() {
   const { rows } = await pool.query(
-    `SELECT id, full_name, email
-     FROM users
-     WHERE role = 'technician' AND is_active = TRUE
-     ORDER BY full_name`
+    `SELECT u.id, u.full_name, u.email,
+            COALESCE(
+              u.max_open_tickets,
+              (SELECT NULLIF(value, '')::int FROM settings WHERE key = 'default_max_open_tickets'),
+              5
+            ) AS capacity,
+            (SELECT count(*)::int
+             FROM tickets t
+             WHERE t.assigned_to = u.id AND t.status IN ('pending', 'in_progress')) AS open_tickets
+     FROM users u
+     WHERE u.role = 'technician' AND u.is_active = TRUE
+     ORDER BY u.full_name`
   );
   return rows;
 }

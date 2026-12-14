@@ -393,6 +393,10 @@ async function setDemoTestMode(req, res) {
   res.json(status);
 }
 
+async function createOverdueDemoTickets(req, res) {
+  res.json(await demoService.createOverdueDemoTickets(req.user.id));
+}
+
 async function testChatbot(req, res) {
   const body = req.body || {};
   const config = await settingService.getChatbotConfig();
@@ -449,6 +453,7 @@ module.exports = {
   processEmailInbound,
   refreshExampleDue,
   resetAgentLastAssigned,
+  createOverdueDemoTickets,
   getDemoStatus,
   setDemoTestMode,
 };

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  createOverdueDemoTickets,
   getDemoStatus,
   refreshExampleDue,
   resetAgentLastAssigned,
@@ -12,6 +13,7 @@ const router = useRouter()
 
 const refreshingDemo = ref(false)
 const resettingAgents = ref(false)
+const creatingOverdueTickets = ref(false)
 const demoNotice = ref('')
 const demoError = ref('')
 const demoStatus = ref(null)
@@ -152,6 +154,21 @@ async function resetDemoAgentTimes() {
     resettingAgents.value = false
   }
 }
+
+async function createOverdueTicketsNow() {
+  creatingOverdueTickets.value = true
+  demoNotice.value = ''
+  demoError.value = ''
+
+  try {
+    const result = await createOverdueDemoTickets()
+    demoNotice.value = `Created ${result.created} overdue ticket(s) — now open Tickets and click "Escalate overdue (${result.created})".`
+  } catch (err) {
+    demoError.value = err.response?.data?.message || 'Could not create the overdue demo tickets'
+  } finally {
+    creatingOverdueTickets.value = false
+  }
+}
 </script>
 
 <template>
@@ -258,6 +275,21 @@ async function resetDemoAgentTimes() {
 
         <button class="btn btn-small" type="button" :disabled="resettingAgents" @click="resetDemoAgentTimes">
           {{ resettingAgents ? 'Resetting...' : 'Reset agent times' }}
+        </button>
+      </div>
+
+      <div class="card demo-tools" style="margin-top: 12px">
+        <div>
+          <b>Overdue tickets (for escalation demo)</b>
+          <p class="muted small">
+            Creates 3 overdue but NOT-yet-escalated tickets in the Test group. Then open Tickets and
+            click the "Escalate overdue (3)" button to demonstrate the escalation yourself. Previous
+            demo tickets are removed first.
+          </p>
+        </div>
+
+        <button class="btn btn-small" type="button" :disabled="creatingOverdueTickets" @click="createOverdueTicketsNow">
+          {{ creatingOverdueTickets ? 'Creating...' : 'Create overdue tickets' }}
         </button>
       </div>
 

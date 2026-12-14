@@ -13,9 +13,11 @@ import { membersOfGroup, groupsOfTechnician, byFullName } from '../../utils/grou
 import CategoryBadge from '../../components/CategoryBadge.vue'
 import Pagination from '../../components/Pagination.vue'
 import DropdownSelect from '../../components/DropdownSelect.vue'
+import { useInboxStore } from '../../stores/inbox'
 
 const router = useRouter()
 const route = useRoute()
+const inboxStore = useInboxStore()
 
 const tickets = ref([])
 const technicians = ref([])
@@ -43,6 +45,9 @@ const ICONS = {
   play: '<circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/>',
   check: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/>',
   archive: '<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v5h-5"/>',
+  escalate: '<circle cx="12" cy="12" r="9"/><path d="M12 16V8"/><path d="M8 12l4-4 4 4"/>',
 }
 
 const tiles = computed(() => {
@@ -81,6 +86,9 @@ const filteredTickets = computed(() => {
     const today = new Date().toDateString()
     list = list.filter((t) => t.due_at && new Date(t.due_at).toDateString() === today && !['resolved', 'closed'].includes(t.status))
   }
+  if (sortOrder.value === 'overdue') {
+    list = list.filter((t) => t.due_at && new Date(t.due_at) < new Date() && !['resolved', 'closed'].includes(t.status))
+  }
 
   const query = searchQuery.value.trim().toLowerCase()
   if (query) {
@@ -88,6 +96,13 @@ const filteredTickets = computed(() => {
   }
 
   list.sort((a, b) => {
+    const aEscalated = a.escalated_at ? 1 : 0
+    const bEscalated = b.escalated_at ? 1 : 0
+    if (aEscalated !== bEscalated) return bEscalated - aEscalated
+
+    if (sortOrder.value === 'overdue') {
+      return new Date(a.due_at) - new Date(b.due_at)
+    }
     const diff = new Date(b.created_at) - new Date(a.created_at)
     return sortOrder.value === 'newest' ? diff : -diff
   })
@@ -262,6 +277,7 @@ const PRIORITY_FILTER_OPTIONS = [
 const SORT_OPTIONS = [
   { value: 'newest', label: 'Newest first' },
   { value: 'oldest', label: 'Oldest first' },
+  { value: 'overdue', label: 'Overdue' },
 ]
 
 // Pending inline edits: { [ticketId]: { status?, priority?, assigned_to?, group_id? } }
@@ -295,6 +311,7 @@ async function runEscalation() {
   try {
     const result = await escalateOverdueTickets()
     showNotice(`Escalated ${result.escalated} overdue ticket(s)`)
+    inboxStore.refresh()
     await load()
   } catch (err) {
     showNotice(err.response?.data?.message || 'Could not escalate overdue tickets', 'error')
@@ -322,6 +339,7 @@ async function runAutoAssign() {
       assigned ? 'ok' : 'error'
     )
     await load()
+    await loadOptions()
   } catch (err) {
     showNotice(err.response?.data?.message || 'Auto-assign failed', 'error')
   } finally {
@@ -438,12 +456,31 @@ function assignmentOptions(ticket) {
 }
 
 function technicianSelectOptions(ticket) {
+  const byId = new Map(technicians.value.map((tech) => [tech.id, tech]))
+  const currentAssignee = String(ticket.assigned_to ?? '')
+
   return [
     { value: '', label: 'Unassigned' },
-    ...technicianOptions(ticket).map((tech) => ({
-      value: String(tech.id),
-      label: tech.full_name,
-    })),
+    ...technicianOptions(ticket).map((tech) => {
+      const full = byId.get(tech.id) || tech
+      const open = full.open_tickets
+      const capacity = full.capacity
+      const hasStats = open != null && capacity != null
+      const fullLoad = hasStats && open >= capacity
+      const isCurrent = String(tech.id) === currentAssignee
+      return {
+        value: String(tech.id),
+        label: tech.full_name,
+        disabled: fullLoad && !isCurrent,
+        badge: hasStats
+          ? {
+              text: `${open}/${capacity}`,
+              class: fullLoad ? 'badge-red' : 'badge-green',
+              title: `${open} open / capacity ${capacity}`,
+            }
+          : null,
+      }
+    }),
   ]
 }
 
@@ -516,6 +553,7 @@ async function applyPending() {
   }
 
   await load()
+  await loadOptions()
 }
 
 function openTicket(id) {
@@ -557,16 +595,33 @@ onMounted(() => {
         <h2>Tickets</h2>
         <div class="head-actions">
           <span class="muted small">{{ filteredTickets.length }} / {{ tickets.length }} ticket(s)</span>
-          <router-link to="/admin/tickets/new" class="btn btn-small">New ticket</router-link>
+          <router-link
+            to="/admin/tickets/new"
+            class="icon-btn icon-btn-primary"
+            title="New ticket"
+            aria-label="New ticket"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS.plus"></svg>
+          </router-link>
           <button
-            v-if="overdueUnescalated"
-            class="btn btn-ghost btn-small"
-            :disabled="escalating"
+            class="icon-btn icon-btn-count"
+            :disabled="escalating || !overdueUnescalated"
+            :title="overdueUnescalated ? `Escalate ${overdueUnescalated} overdue ticket(s)` : 'No overdue tickets to escalate'"
+            aria-label="Escalate overdue tickets"
             @click="runEscalation"
           >
-            {{ escalating ? 'Escalating...' : `Escalate overdue (${overdueUnescalated})` }}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS.escalate"></svg>
+            <span v-if="overdueUnescalated" class="icon-count">{{ overdueUnescalated }}</span>
           </button>
-          <button class="btn btn-ghost btn-small" :disabled="loading" @click="load">Refresh</button>
+          <button
+            class="icon-btn"
+            :disabled="loading"
+            title="Refresh"
+            aria-label="Refresh"
+            @click="load"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="ICONS.refresh"></svg>
+          </button>
         </div>
       </div>
 

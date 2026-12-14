@@ -812,6 +812,37 @@ a.tile {
 
 .head-actions { display: flex; align-items: center; gap: 12px; }
 
+.head-actions .icon-btn { width: 32px; height: 32px; }
+.head-actions .icon-btn svg { width: 16px; height: 16px; }
+
+.icon-btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.icon-btn-primary:hover:not(:disabled) {
+  background: var(--primary-dark);
+  border-color: var(--primary-dark);
+  color: #fff;
+}
+
+.icon-btn-count { position: relative; }
+.icon-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
 .filters {
   display: flex;
   gap: 10px;
@@ -3111,6 +3142,19 @@ select:focus {
   cursor: pointer;
 }
 
+.ui-select-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ui-select-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ui-select-option:hover,
 .ui-select-option.active {
   background: #f1f6ff;
@@ -3121,6 +3165,20 @@ select:focus {
   background: #e8f1ff;
   color: #1d4ed8;
   font-weight: 600;
+}
+
+.ui-select-option:disabled,
+.ui-select-option.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ui-select-option:disabled:hover,
+.ui-select-option.disabled:hover,
+.ui-select-option:disabled.active,
+.ui-select-option.disabled.active {
+  background: transparent;
+  color: var(--text);
 }
 
 .ui-select-empty {

@@ -229,7 +229,7 @@ async function escalateOverdueTickets({ actorId = null } = {}) {
         message: `Ticket #${ticket.id} is overdue and has been escalated: ${ticket.subject}`,
       });
     }
-    await notificationService.notifyAdmins(actorId, {
+    await notificationService.notifyAdmins(null, {
       type: 'escalated',
       ticketId: ticket.id,
       message: `Overdue ticket escalated: #${ticket.id} ${ticket.subject}`,
@@ -446,7 +446,10 @@ async function assignTicket({ ticketId, actorId, assignedTo, groupId }) {
     let technician = null;
     if (assignedTo != null) {
       const tech = (
-        await client.query('SELECT full_name, role FROM users WHERE id = $1', [assignedTo])
+        await client.query(
+          'SELECT full_name, role, max_open_tickets FROM users WHERE id = $1',
+          [assignedTo]
+        )
       ).rows[0];
       if (!tech) {
         throw new AppError(404, 'Technician not found');
@@ -455,6 +458,36 @@ async function assignTicket({ ticketId, actorId, assignedTo, groupId }) {
         throw new AppError(400, 'assigned_to must be a technician');
       }
       technician = tech;
+    }
+
+    // Manual assignment must respect the agent's open-ticket capacity too.
+    if (technician && assignedTo !== ticket.assigned_to) {
+      const capacity = (
+        await client.query(
+          `SELECT COALESCE(
+             $1::int,
+             (SELECT NULLIF(value, '')::int FROM settings WHERE key = 'default_max_open_tickets'),
+             5
+           ) AS capacity`,
+          [technician.max_open_tickets]
+        )
+      ).rows[0].capacity;
+
+      const open = (
+        await client.query(
+          `SELECT count(*)::int AS open
+           FROM tickets
+           WHERE assigned_to = $1 AND status IN ('pending', 'in_progress') AND id <> $2`,
+          [assignedTo, ticketId]
+        )
+      ).rows[0].open;
+
+      if (capacity != null && open >= capacity) {
+        throw new AppError(
+          400,
+          `${technician.full_name} is at capacity (${open}/${capacity}). Reassign to another agent or raise the capacity.`
+        );
+      }
     }
 
     let group = null;
