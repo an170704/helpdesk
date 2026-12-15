@@ -1,6 +1,6 @@
-# HurtDesk — Demo Script
+# HurtDesk — Hướng dẫn demo
 
-Lời nói tiếng Anh nằm trong ngoặc kép. Dòng thao tác không đọc.
+Không có script để học thuộc. Mỗi phần ghi thao tác bằng câu bình thường và ý chính cần nói. Tự diễn đạt tiếng Anh theo ý đó.
 
 IT chỉ là ví dụ. Hệ thống là helpdesk nội bộ, dùng được cho bộ phận khác.
 
@@ -8,15 +8,23 @@ IT chỉ là ví dụ. Hệ thống là helpdesk nội bộ, dùng được cho 
 
 ## Trước khi demo
 
-- Ba profile: Admin, Requester, Agent.
-- Bật `Test data` ON nếu chưa có 12 ticket Example, rồi chạy `database/demo_defense_state.sql` một lần để tạo 3 view, assign ticket VPN `#42`, dọn ticket Test cũ và reset keyboard.
-- Trước mỗi lượt auto-assign: Admin → Settings → Demo tools → Reset last assigned. Nút này set T4 oldest, rồi T1, T2, T3, T5, T6; T1 capacity 2, T3 capacity 3; Test group Round-robin.
-- PgAdmin mở sẵn ba view sau khi chạy fixture.
-- Nếu group `Facilities` còn từ lần chạy trước, xóa nó trong Groups trước khi demo.
-- Mở sẵn Mailpit; phần email sẽ lọc theo `admin@company.com` cho escalation và `t1@company.com` cho assignment.
-- Kiểm tra LLM API key trong Chatbot settings trước khi demo; D2/D3 cần key để chat trực tiếp.
-- Mở terminal tại thư mục repo, chuẩn bị `node tools/create-overdue.js` cho phần escalation và `node tools/send-demo-reply.js <ticket-id> "I have started working on this ticket."` cho phần email.
-- Tài khoản, mật khẩu `123456`: `admin@company.com`, `user@company.com`, `tech1@company.com`.
+Chuẩn bị ba profile Admin, Requester, Agent.
+
+Nếu chưa có 12 ticket Example thì bật `Test data` ON, sau đó chạy `database/demo_defense_state.sql` một lần để tạo 3 view, assign ticket VPN `#42`, dọn ticket Test cũ và reset keyboard.
+
+Trước mỗi lượt auto-assign, vào Admin, mở Settings, mở Demo tools và bấm `Reset last assigned`. Nút này set T4 oldest, rồi T1, T2, T3, T5, T6; T1 capacity 2, T3 capacity 3; Test group Round-robin.
+
+Mở sẵn PgAdmin với ba view sau khi chạy fixture.
+
+Nếu group `Facilities` còn từ lần chạy trước thì xóa nó trong Groups trước khi demo.
+
+Mở sẵn Mailpit. Phần email sẽ lọc theo `admin@company.com` cho escalation và `t1@company.com` cho assignment.
+
+Kiểm tra LLM API key trong Chatbot settings trước khi demo vì D2 và D3 cần key để chat trực tiếp.
+
+Mở terminal tại thư mục repo. Chuẩn bị `node tools/create-overdue.js` cho phần escalation và `node tools/send-demo-reply.js <ticket-id> "I have started working on this ticket."` cho phần email.
+
+Tài khoản, mật khẩu `123456`: `admin@company.com`, `user@company.com`, `tech1@company.com`.
 
 ---
 
@@ -24,161 +32,121 @@ IT chỉ là ví dụ. Hệ thống là helpdesk nội bộ, dùng được cho 
 
 ## A1. Dashboard — 0:40
 
-Mở Dashboard.
+Mở Dashboard. Chỉ hàng tile gồm Unresolved, Due today, Overdue, Open (in progress), Unassigned, Resolved. Sau đó chỉ dải SLA gồm average first response, resolution within SLA và average resolution time. Rồi chỉ các card bên dưới gồm overdue tickets, tickets by group, status per month, workload by agent, top requesters, unresolved by category và customer satisfaction.
 
-> "The presentation covered the routing model. I'll start with the admin dashboard."
+Bấm lần lượt `7d`, `30d`, `90d`, `All time`.
 
-Chỉ hàng tile.
-
-> "The top row has six tiles: Unresolved, Due today, Overdue, Open (in progress), Unassigned, and Resolved."
-
-Chỉ dải SLA.
-
-> "The strip below shows average first response, resolution within SLA, and average resolution time."
-
-Chỉ các card bên dưới.
-
-> "The cards below show overdue tickets, tickets by group, status per month, workload by agent, top requesters, unresolved by category, and customer satisfaction."
-
-Bấm `7d`, `30d`, `90d`, `All time`.
-
-> "Changing the time filter recalculates every tile and chart."
+Ý cần nói: dashboard gom toàn bộ tình hình vận hành. Đổi time filter thì mọi tile và chart tính lại.
 
 ## A2. Groups, categories and routing — 1:20
 
-Groups → `New group`. Name `Facilities`; Description `Workplace and facility requests`; bấm `Create`.
+Vào Groups, bấm `New group`. Nhập Name `Facilities`, Description `Workplace and facility requests`, rồi bấm `Create`.
 
-> "An admin can create a group without touching the database. Facilities is created here for workplace requests."
+Ý cần nói: admin tạo group ngay trong app, không cần đụng database. Facilities là group mới cho các yêu cầu về nơi làm việc.
 
-Mở `Facilities` → tab `Categories`. Nhập `Meeting room`, bấm `Add`.
+Mở `Facilities`, chuyển sang tab `Categories`, nhập `Meeting room` rồi bấm `Add`.
 
-> "A category belongs to exactly one group. Meeting room is added here, so it is owned by Facilities."
+Ý cần nói: category thuộc đúng một group. Meeting room vừa tạo thuộc Facilities.
 
-Xem nhanh tab `Agents`, rồi tab `Assignment`.
+Xem nhanh tab `Agents`, rồi sang tab `Assignment`.
 
-> "Agents can be added in the Agents tab, and the assignment mode is configured per group."
+Ý cần nói: agent được thêm ở tab Agents, còn assignment mode cấu hình theo từng group.
 
-Tickets → `New ticket`. Mở dropdown `Group`, chỉ group `Facilities` và dòng `» Facilities > Meeting room`.
+Vào Tickets, bấm `New ticket`, mở dropdown `Group` và chỉ group `Facilities` cùng dòng `» Facilities > Meeting room`.
 
-> "On the ticket form, the requester can choose either the group or the category. Both appear here: Facilities, and Facilities > Meeting room. Picking the category routes the ticket to its owning group; picking only the group leaves the category empty."
+Ý cần nói: requester chọn group hoặc category. Chọn category thì ticket về group sở hữu category đó. Chỉ chọn group thì category để trống.
 
-Bấm `Cancel`. Quay lại Groups → `Test`. Xem `Agents` (T1 capacity 2, T3 capacity 3) và `Assignment` (Round-robin).
+Bấm `Cancel`. Quay lại Groups, mở `Test`, xem `Agents` với T1 capacity 2, T3 capacity 3 và `Assignment` đang Round-robin.
 
-> "This form is cancelled. For the auto-assignment demo, the Test group is used: T1 capacity 2, T3 capacity 3, the others 3, mode Round-robin."
+Ý cần nói: form vừa rồi hủy. Phần auto-assign dùng group Test, T1 capacity 2, T3 capacity 3, các agent khác 3, mode Round-robin.
 
 ## A3. Demo data and manual assignment — 1:00
 
-Settings → Demo tools → bấm `Reset last assigned`.
+Vào Settings, mở Demo tools, bấm `Reset last assigned`.
 
-> "I press Reset last assigned. This resets the demo timestamps and capacity for the Test group."
+Ý cần nói: nút này reset timestamp và capacity cho group Test.
 
-Tickets → search `Example`. Fixture đã có sẵn 12 ticket unassigned.
+Vào Tickets, search `Example`. Fixture đã có sẵn 12 ticket unassigned.
 
-> "Twelve Example tickets are ready."
+Đổi dropdown agent của 3 ticket đầu sang Agent T6, rồi bấm `Apply changes (3)`.
 
-Đổi dropdown agent của 3 ticket đầu sang Agent T6, bấm `Apply changes (3)`.
+Mở dropdown agent của một ticket còn lại và chỉ T6 đang `3/3` bị disable.
 
-> "Three tickets go to T6 manually."
-
-Mở dropdown agent của một ticket còn lại.
-
-> "T6 now shows 3/3. The dropdown disables T6, and the API rejects it too."
-
-> "Manual assignment respects capacity: the admin chooses the agent, but a full agent cannot be selected."
+Ý cần nói: 3 ticket vừa được gán tay cho T6. T6 đã full nên dropdown khóa, API cũng reject. Manual assignment vẫn tôn trọng capacity.
 
 ## A4. Round-robin and PgAdmin — 1:20
 
-PgAdmin: mở `last_assignment`.
+Mở PgAdmin, mở view `last_assignment` và chỉ T4 có timestamp cũ nhất.
 
-> "Round-robin works like a rotation: the agent who has waited the longest takes the next ticket."
+Ý cần nói: round-robin xoay vòng theo thời gian chờ, ai chờ lâu nhất nhận ticket tiếp theo. T4 bắt đầu. T6 đang 3/3 nên bị loại khỏi candidates.
 
-> "T4 has the oldest timestamp, so T4 starts. T6 already has three open tickets, so it sits out."
+Vào Tickets, bấm `Auto-assign (9)`.
 
-Tickets: bấm `Auto-assign (9)`.
+Mở PgAdmin, mở view `assignment_order`. Chỉ 3 dòng đầu là 3 ticket gán tay cho T6, phần còn lại là vòng xoay.
 
-> "I press Auto-assign, and the nine tickets go around the group."
-
-PgAdmin: mở `assignment_order`.
-
-> "The first three rows are the manual T6 assignments; the rest show the rotation."
-
-> "The rotation stops at capacity: T1 reaches 2/2 and drops out; T4, T2 and T3 finish at 2/3; T5 at 1/3; T6 stays at 3/3."
-
-> "If every agent is full, the ticket stays unassigned."
+Ý cần nói: 9 ticket đi vòng quanh group và dừng khi chạm capacity. T1 lên 2/2 rồi out. T4, T2, T3 dừng ở 2/3. T5 ở 1/3. T6 giữ 3/3. Nếu mọi agent đều full thì ticket ở lại unassigned.
 
 ## A5. Load-based — 1:00
 
-Settings → Demo tools: tắt `Test data` rồi bật lại để tạo 12 Example mới; bấm `Reset last assigned`.
+Vào Settings, mở Demo tools, tắt `Test data` rồi bật lại để tạo 12 Example mới. Sau đó bấm `Reset last assigned`.
 
-> "Now load-based. No manual assignment this time."
+Ý cần nói: giờ chuyển sang load-based, lần này không gán tay. Data và timestamp được reset trước.
 
-> "The test data and timestamps are reset first."
+Vào Groups, mở `Test`, sang tab `Assignment`, chọn Load-based rồi bấm `Save assignment mode`.
 
-Groups → Test → Assignment. Chọn Load-based, bấm `Save assignment mode`.
+Ý cần nói: load-based chọn người ít việc nhất, tức ít open ticket nhất. Nếu hòa thì timestamp cũ hơn thắng.
 
-> "Load-based asks a different question: who is least busy right now? It picks the agent with the fewest open tickets; if several are tied, the oldest last assignment breaks the tie."
+Mở PgAdmin, mở `last_assignment`. Chỉ tất cả agent đang có open bằng 0, T4 cũ nhất rồi đến T1, T2, T3, T5, T6.
 
-PgAdmin: mở `last_assignment`. T4 có last_assigned_at cũ nhất, rồi T1, T2, T3, T5, T6; tất cả open = 0.
+Vào Tickets, search `Example`, rồi bấm `Auto-assign (12)`. Không gán tay.
 
-> "Everyone starts at zero, so T4 is still first because its timestamp is oldest. After one round, all six have one ticket."
+Ý cần nói: T4 vẫn đi trước vì cũ nhất khi mọi người đều 0. Sau một vòng thì mỗi người có 1 ticket. T1 nhận tiếp, lên 2/2 rồi out. T2, T3, T5, T6 dừng ở 2/3.
 
-Tickets → search `Example` → bấm `Auto-assign (12)`. Không gán tay.
+Mở lại PgAdmin với `last_assignment` và `assignment_order`.
 
-> "T4 takes the next because it is oldest among the tied agents. T1 takes the following one, reaches 2/2, and drops out; T2, T3, T5 and T6 finish at 2/3."
-
-PgAdmin: mở lại `last_assignment` và `assignment_order`.
-
-> "Round-robin rotates by time; load-based balances workload first, then uses time as the tie-breaker."
+Ý cần nói: round-robin xét thời gian trước, load-based xét tải trước rồi mới dùng thời gian làm tie-breaker.
 
 ## A6. Escalation and email — 2:30
 
-> "Now the email part. The system sends email through SMTP, so for the demo we use Mailpit, a local mail server that plays the role of Gmail and needs no real account or internet."
+Luồng cần show đúng hai nhánh. Overdue thì báo admin, admin bấm Escalate chỉ để pin, ticket vẫn unassigned. Assigned thì báo agent qua mail, agent reply mail và reply thành comment trên ticket.
 
-> "In production, only the SMTP settings change."
+Mở đầu bằng phần Mailpit. Nói hệ thống gửi mail qua SMTP, demo dùng Mailpit là mail server local đóng vai Gmail, không cần tài khoản thật hay internet. Production chỉ đổi SMTP settings, code giữ nguyên.
 
-Terminal → chạy `node tools/create-overdue.js`.
+Mở terminal, chạy `node tools/create-overdue.js`.
 
-> "For the demo, three overdue tickets are created with a helper, so we do not wait for the scheduler."
+Nói rõ demo tạo 3 overdue ticket bằng helper để chủ động thời gian. Đây là khác biệt nhỏ so với sản phẩm thật: scheduler thật chạy mỗi 5 phút, tự phát hiện và escalate overdue ticket, còn demo trigger tay để không phải chờ.
 
-> "This is the small difference from the real product. Normally the scheduler checks every five minutes and escalates overdue tickets automatically; here the timing is triggered manually so the demo stays short."
+Mở Mailpit, search `to:admin@company.com subject:"Overdue demo"`, rồi mở một mail.
 
-Mở Mailpit → search `to:admin@company.com subject:"Overdue demo"` → mở một email.
+Ý cần nói: overdue tự thông báo cho admin qua email, admin không phải ngồi canh queue.
 
-> "The first part is the overdue notification. When a ticket is overdue, the system emails the admin, so the admin does not have to watch the queue."
+Vào Tickets, bấm `Escalate` ở badge 3.
 
-Tickets → bấm `Escalate` (badge 3).
+Ý cần nói: admin bấm Escalate để pin các overdue ticket lên đầu.
 
-> "The admin opens Tickets and presses Escalate to pin the overdue tickets at the top."
+Chỉ các ticket vừa được pin và cột assignee đang trống.
 
-> "They remain unassigned. The admin decides who handles them; an overdue ticket is not assigned automatically."
+Ý cần nói: ticket vẫn unassigned, admin tự quyết ai xử lý. Overdue không tự động gán agent. Chốt nhánh một: overdue báo admin, được pin và chờ người quyết định.
 
-Chỉ các ticket vừa được pin; cột assignee để trống.
+Quay lại Mailpit, search `to:t1@company.com`, rồi mở một mail assignment.
 
-> "That is the escalation flow: notify the admin, pin the ticket, and keep it unassigned for a human decision."
+Ý cần nói: đây là luồng riêng. Khi ticket được assign thì agent nhận email. Mail này gửi cho T1.
 
-Mở Mailpit → search `to:t1@company.com` → mở một email assignment.
+Mở terminal, chạy `node tools/send-demo-reply.js <ticket-id> "I have started working on this ticket."`
 
-> "The second flow is assignment. When a normal ticket is assigned, the agent gets an email. This one is for T1."
+Ý cần nói: T1 reply vào assignment mail, reply quay về hệ thống.
 
-Terminal → chạy `node tools/send-demo-reply.js <ticket-id> "I have started working on this ticket."`
+Mở ticket vừa reply và chỉ comment mới.
 
-> "T1 replies to the assignment email. The reply goes back to the system."
+Ý cần nói: hệ thống kiểm tra T1 đúng là assignee, bỏ quoted text rồi thêm reply thành public comment.
 
-Mở ticket → chỉ comment mới.
-
-> "The system checks that T1 is the assignee, removes the quoted text, and adds the reply as a public comment."
-
-> "To summarize: an overdue ticket notifies the admin and waits for a decision; an assigned ticket notifies the agent; and an email reply lands back on the same ticket. The demo runs on Mailpit; production uses a real SMTP provider."
+Chốt cả A6: overdue báo admin và chờ quyết định, assigned báo agent, reply mail quay lại đúng ticket. Demo dùng Mailpit, production dùng SMTP provider thật.
 
 ## A7. Chatbot settings — 0:20, optional
 
-Chatbot. Chỉ provider, model, key, `Use the Knowledge Base`, `Chat transcripts`.
+Mở Chatbot. Chỉ provider, model, key, `Use the Knowledge Base` và `Chat transcripts`.
 
-> "HelpBot uses the DeepSeek API, model deepseek-flash. It does not run a model locally."
-
-> "It is an external OpenAI-compatible API, so a local model can replace it later without changing retrieval."
-
-> "Provider, model and key are runtime settings."
+Ý cần nói: HelpBot dùng DeepSeek API, model deepseek-flash, không chạy model local. API tương thích OpenAI nên sau này thay bằng model local không phải đổi retrieval. Provider, model và key là runtime settings.
 
 ---
 
@@ -186,43 +154,25 @@ Chatbot. Chỉ provider, model, key, `Use the Knowledge Base`, `Chat transcripts
 
 ## B1. My Tickets — 0:20
 
-Đăng nhập `user@company.com` → My Tickets.
+Đăng nhập `user@company.com`, mở My Tickets. Chỉ danh sách ticket có status, priority, category và created date. Mở một ticket và chỉ status, assigned agent, public conversation và history.
 
-> "This is My Tickets. It shows only this requester's tickets."
-
-> "The list has status, priority, category and created date."
-
-Mở một ticket.
-
-> "Opening a ticket shows its status, the assigned agent when there is one, the public conversation and the history."
-
-> "The requester cannot see other requesters' tickets or internal notes."
+Ý cần nói: requester chỉ thấy ticket của mình, không thấy ticket người khác và internal note.
 
 ## B2. Create a ticket — 0:35
 
-New Ticket. Subject: `Wi-Fi keeps disconnecting in meeting room B2`.
+Bấm New Ticket. Nhập Subject `Wi-Fi keeps disconnecting in meeting room B2`. Chọn Priority High. Chọn Group rồi Category là Network, WiFi. Nhập Description `The Wi-Fi drops every few minutes in meeting room B2. Other meeting rooms are fine.` Chỉ phần AI suggestion.
 
-> "The requester fills in subject, priority, group and category, description, and optional attachments."
-
-Priority: High. Group → Category: Network → WiFi.
-
-Description: `The Wi-Fi drops every few minutes in meeting room B2. Other meeting rooms are fine.`
-
-> "The AI suggestion is optional. The requester applies it with the check mark, or chooses manually."
+Ý cần nói: requester điền subject, priority, group, category, description và attachment tùy chọn. AI suggestion không bắt buộc, có thể apply bằng dấu check hoặc tự chọn.
 
 Bấm `Submit ticket`.
 
-> "Network and WiFi are chosen. The ticket goes to Network."
-
-> "Network is a manual group, so the ticket waits for an admin. The requester still sees the status and history."
+Ý cần nói: ticket đã chọn Network và WiFi nên về group Network. Network là group manual nên ticket chờ admin. Requester vẫn thấy status và history.
 
 ## B3. FAQ — 0:10
 
-Mở FAQ, search một bài published.
+Mở FAQ và search một bài published.
 
-> "The FAQ shows published knowledge-base articles and has a search box."
-
-> "After a ticket is resolved, the requester can rate it Positive, Neutral or Negative. That feeds CSAT."
+Ý cần nói: FAQ hiển thị các bài KB đã publish và có search. Sau khi ticket resolved, requester có thể rate Positive, Neutral hoặc Negative, dữ liệu này nuôi CSAT.
 
 ---
 
@@ -230,53 +180,31 @@ Mở FAQ, search một bài published.
 
 ## C1. Assigned Tickets — 0:20
 
-Đăng nhập `tech1@company.com` → Assigned Tickets.
+Đăng nhập `tech1@company.com`, mở Assigned Tickets. Chỉ các tile Assigned, In progress, Resolved, Closed và My satisfaction. Mở ticket `Keyboard keys not working`.
 
-> "This is tech1's queue."
-
-Chỉ các tile.
-
-> "The tiles are Assigned, In progress, Resolved, Closed, and My satisfaction."
-
-Mở ticket `Keyboard keys not working`.
-
-> "Ticket Keyboard keys not working is here because it is assigned to tech1."
+Ý cần nói: đây là queue của tech1, và ticket này được assign cho tech1.
 
 ## C2. Ticket detail — 0:25
 
-Chỉ status, priority, category, group, assignee, due date, attachments, History.
+Chỉ status, priority, category, group, assignee, due date, attachments và History.
 
-> "The ticket detail has the full context on one page."
-
-> "The status is In progress."
-
-> "The workflow is forward-only: pending, in progress, resolved. Only an admin can close."
-
-> "Every change is written to History."
+Ý cần nói: ticket detail gom đủ context trên một trang. Status đang In progress. Workflow chỉ đi tới gồm pending, in progress, resolved; chỉ admin được close. Mọi thay đổi đều ghi vào History.
 
 ## C3. Reply, resolve, HelpBot learning — 0:45
 
-Public reply: `Update the keyboard driver, test the keyboard on another USB port, and replace it if some keys still fail. Use the on-screen keyboard to confirm whether the problem is hardware or software.` Gửi.
+Gửi public reply `Update the keyboard driver, test the keyboard on another USB port, and replace it if some keys still fail. Use the on-screen keyboard to confirm whether the problem is hardware or software.`
 
-> "The agent can reply publicly, or write an internal note."
+Tick `Internal note (hidden from the requester)`, rồi gửi `Keyboard replaced; user confirmed all keys work.`
 
-Tick `Internal note (hidden from the requester)`, gửi: `Keyboard replaced; user confirmed all keys work.`
+Ý cần nói: agent có thể reply public hoặc ghi internal note. Internal note requester không thấy.
 
-> "The internal note is hidden from the requester."
+Quay lại Assigned Tickets, bấm `Resolve` trên ticket `Keyboard keys not working`.
 
-Quay lại Assigned Tickets. Bấm `Resolve` trên ticket `Keyboard keys not working`.
+Ý cần nói: không có KB article publish cho lỗi này nên không chèn article. Resolve xong thì ticket chuyển resolved và hiện HelpBot learning.
 
-> "There is no published KB article for this issue, so no article is inserted."
+Mở lại ticket, tick `Allow HelpBot to use this conversation`, rồi bấm `Save for HelpBot`. Xem History.
 
-> "Back in the queue, I press Resolve. Now the ticket is resolved, and HelpBot learning appears."
-
-Mở lại ticket. Tick `Allow HelpBot to use this conversation`, bấm `Save for HelpBot`.
-
-> "The conversation is allowed for HelpBot and saved."
-
-Xem History.
-
-> "Only the public part of the ticket becomes a source: subject, description, public replies and resolution summary. The internal note does not."
+Ý cần nói: chỉ phần public của ticket thành nguồn HelpBot gồm subject, description, public replies và resolution summary. Internal note thì không.
 
 ---
 
@@ -284,94 +212,76 @@ Xem History.
 
 ## D1. Two sources — 0:30
 
-Đăng nhập lại `admin@company.com`. Mở Knowledge Base, mở bài `How to fix a paper jam in the office printer`. Chỉ Published.
+Đăng nhập lại `admin@company.com`. Mở Knowledge Base và mở bài `How to fix a paper jam in the office printer`, chỉ phần Published. Mở Chatbot, chỉ `Use the Knowledge Base` đang bật. Mở PgAdmin và mở view `helpbot_sources`.
 
-> "HelpBot has exactly two sources: published KB articles, and resolved tickets that an agent allowed."
-
-Chatbot, chỉ `Use the Knowledge Base` đang bật.
-
-> "KB articles are published from the Knowledge Base screen. A ticket becomes a HelpBot source only when the agent allows it."
-
-PgAdmin: mở `helpbot_sources`.
-
-> "helpbot_sources lists both. The keyboard ticket is there now, after the agent ticked Allow HelpBot."
-
-> "The model only gets the selected context. If nothing matches, it returns the fixed fallback."
+Ý cần nói: HelpBot có đúng hai nguồn là KB article published và resolved ticket được agent cho phép. KB publish từ màn Knowledge Base. Ticket chỉ thành nguồn khi agent tick Allow HelpBot. View `helpbot_sources` liệt kê cả hai và keyboard ticket đã có ở đó. Model chỉ nhận context được chọn; nếu không match gì thì trả fallback cố định.
 
 ## D2. KB question — 0:25
 
 Mở chat HelpBot và hỏi `The printer says paper jam but I cannot see any paper. What should I do?`
 
-> "This question matches the printer article."
-
-> "The article is the only source, so the answer follows its steps."
+Ý cần nói: câu này match printer article. Article là nguồn duy nhất nên câu trả lời đi theo đúng các bước trong bài.
 
 ## D3. Conversation question — 0:25
 
 Hỏi `Some keys on my keyboard are not working. What should I do?`
 
-> "This question has no published KB article."
-
-> "Its only source is the conversation on the keyboard ticket."
-
-> "HelpBot reads the public content: subject, description, public replies and resolution summary. It does not read the internal note."
+Ý cần nói: không có KB article publish cho câu này. Nguồn duy nhất là conversation của keyboard ticket. HelpBot đọc phần public gồm subject, description, public replies và resolution summary, không đọc internal note.
 
 ## D4. No source — 0:10
 
 Hỏi `My desk phone shows no dial tone.`
 
-> "There is no article and no approved ticket for this."
-
-> "The system does not call the model. It returns the fixed fallback and asks the user to open a ticket."
+Ý cần nói: không có article và không có approved ticket. Hệ thống không gọi model mà trả fallback cố định và hướng dẫn mở ticket.
 
 ---
 
 # PHẦN E — Q&A NGẮN
 
-Hỏi: Round-robin chọn agent thế nào?
+## Round-robin chọn agent thế nào?
 
-> "Active agents below capacity are sorted by last_assigned_at, oldest first. Ties go by user id. The first agent gets the ticket, then moves to the back. Overdue tickets are not auto-assigned. In the demo, T4 is oldest, so T4 gets the first ticket."
+Agent active còn capacity được sort theo `last_assigned_at` cũ nhất trước, tie theo user id. Lấy người đầu rồi đẩy xuống cuối. Overdue không auto-assign. Trong demo, T4 cũ nhất nên nhận ticket đầu.
 
-Hỏi: Load-based khác gì?
+## Load-based khác gì?
 
-> "Load-based sorts by open ticket count first, then by last_assigned_at. Round-robin sorts by last_assigned_at first. Both respect capacity. In the demo, after the first round all agents have one open; T1 has the oldest last_assigned_at, so T1 gets the next ticket, fills 2/2, and T3 later reaches 2/3."
+Load-based sort theo open ticket count trước rồi mới đến `last_assigned_at`. Round-robin sort theo thời gian trước. Cả hai đều tôn trọng capacity. Trong demo, sau vòng đầu ai cũng có 1 ticket, T1 có timestamp cũ nhất nên nhận tiếp, lên 2/2, còn T3 lên 2/3.
 
-Hỏi: Vì sao T6 không nhận ticket trong round-robin?
+## Vì sao T6 không nhận ticket trong round-robin?
 
-> "T6 was at 3/3 after the manual assignments, so it was removed from the candidates. In load-based there is no manual T6 assignment, so T6 receives two tickets."
+T6 đã 3/3 sau 3 lần gán tay nên bị loại khỏi candidates. Load-based không gán tay nên T6 nhận 2 ticket.
 
-Hỏi: Manual assignment có kiểm tra capacity không?
+## Manual assignment có kiểm tra capacity không?
 
-> "Yes. The dropdown disables a full agent, and the API rejects it too."
+Có. Dropdown disable agent full và API cũng reject.
 
-Hỏi: Quan hệ category, group, agent?
+## Quan hệ category, group, agent?
 
-> "A category belongs to one group. A group contains many agents. A ticket stores category_id, group_id and assigned_to."
+Category thuộc một group. Group chứa nhiều agent. Ticket lưu `category_id`, `group_id` và `assigned_to`.
 
-Hỏi: Escalation có gán agent không?
+## Escalation có gán agent không?
 
-> "No. It marks the ticket, writes history, and notifies the agent and admins. It does not change status or assignee."
+Không. Escalation chỉ gắn cờ, ghi history và thông báo cho agent và admin. Nó không đổi status hay assignee.
 
-Hỏi: Vì sao dùng outbox?
+## Vì sao dùng outbox?
 
-> "So a slow SMTP server never blocks the ticket action. The queue retries up to three attempts."
+Để SMTP chậm không block thao tác ticket. Queue retry tối đa 3 lần.
 
-Hỏi: HelpBot lấy nguồn từ đâu?
+## HelpBot lấy nguồn từ đâu?
 
-> "Only published KB articles and resolved tickets that an agent allowed. No source means the fixed fallback."
+Chỉ KB article published và resolved ticket được agent cho phép. Không có nguồn thì trả fallback cố định.
 
-Hỏi: KB và HelpBot liên hệ thế nào?
+## KB và HelpBot liên hệ thế nào?
 
-> "The KB is the curated corpus. HelpBot retrieves only published articles, plus resolved tickets the agent approved. The taxonomy is the same, so knowledge and routing stay aligned."
+KB là curated corpus. HelpBot chỉ retrieve article published và ticket được agent approve. Cùng taxonomy nên knowledge và routing khớp nhau.
 
-Hỏi: Vì sao Chatbot dùng API thay vì model local?
+## Vì sao Chatbot dùng API thay vì model local?
 
-> "The thesis focuses on retrieval and grounding, not on training or serving a model. The API avoids GPU infrastructure and keeps provider, model and key configurable; the endpoint is OpenAI-compatible, so a local model can replace it later."
+Luận văn tập trung vào retrieval và grounding, không train hay serve model. Dùng API tránh hạ tầng GPU và giữ provider, model, key cấu hình được. Endpoint tương thích OpenAI nên sau này thay bằng model local vẫn được.
 
-Hỏi: Email production khác gì demo?
+## Email production khác gì demo?
 
-> "The demo uses Mailpit on localhost. Production needs a real SMTP provider with SPF/DKIM, a real reply domain, and IMAP idle or webhooks instead of polling, plus bounce handling. That is the Future Work section."
+Demo dùng Mailpit trên localhost. Production cần SMTP provider thật có SPF/DKIM, reply domain thật, IMAP idle hoặc webhook thay cho polling, và xử lý bounce. Phần này thuộc Future Work.
 
-Hỏi: Hệ thống chỉ dùng cho IT à?
+## Hệ thống chỉ dùng cho IT à?
 
-> "No. IT is the example. The same ticket, category, group and SLA workflow applies to other support domains."
+Không. IT chỉ là ví dụ. Cùng workflow ticket, category, group và SLA dùng được cho các domain hỗ trợ khác.
