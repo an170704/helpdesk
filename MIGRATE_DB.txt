@@ -20,7 +20,7 @@ $dump = "$env:USERPROFILE\Downloads\helpdesk_demo.dump"
 
 & "$pg\psql.exe" -U postgres -d postgres -c "DROP DATABASE IF EXISTS helpdesk WITH (FORCE);"
 & "$pg\psql.exe" -U postgres -d postgres -c "CREATE DATABASE helpdesk WITH ENCODING 'UTF8' TEMPLATE template0;"
-& "$pg\pg_restore.exe" -U postgres -d helpdesk --no-owner --no-privileges $dump"
+& "$pg\pg_restore.exe" -U postgres -d helpdesk --no-owner --no-privileges $dump
 
 
 3. Cấu hình và chạy app trên máy mới
