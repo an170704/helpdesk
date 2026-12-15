@@ -84,6 +84,12 @@ const routes = [
         meta: { roles: ['admin'] },
       },
       {
+        path: 'feedback',
+        name: 'feedback-list',
+        component: () => import('../views/admin/FeedbackListView.vue'),
+        meta: { roles: ['admin'] },
+      },
+      {
         path: 'admin/tickets/new',
         name: 'admin-ticket-create',
         component: () => import('../views/admin/AdminCreateTicketView.vue'),

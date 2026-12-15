@@ -3,11 +3,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getTickets, updateStatus } from '../../api/tickets'
 import { getMyStats } from '../../api/stats'
-import { PRIORITY_BADGE, PRIORITY_LABEL, NEXT_STATUS, NEXT_LABEL } from '../../utils/status'
+import { PRIORITY_LABEL, STATUS_LABEL, NEXT_STATUS, NEXT_LABEL } from '../../utils/status'
 import { formatDate, timeAgo } from '../../utils/format'
 import { initials, avatarColor } from '../../utils/avatar'
-import StatusBadge from '../../components/StatusBadge.vue'
-import CategoryBadge from '../../components/CategoryBadge.vue'
 import Pagination from '../../components/Pagination.vue'
 
 const router = useRouter()
@@ -150,6 +148,10 @@ function openTicket(id) {
   router.push(`/tickets/${id}`)
 }
 
+function formatCategory(ticket) {
+  return [ticket.category_parent_name, ticket.category_name].filter(Boolean).join(' > ') || '-'
+}
+
 function isOverdue(ticket) {
   return (
     ticket.due_at &&
@@ -245,13 +247,17 @@ onMounted(() => {
               <span :class="{ 'due-overdue': isOverdue(ticket) }">· Due {{ formatDate(ticket.due_at) }}</span>
               <span v-if="ticket.group_name" class="badge badge-blue">{{ ticket.group_name }}</span>
               <span v-if="ticket.assigned_name" class="muted">→ {{ ticket.assigned_name }}</span>
-              <span class="badge" :class="PRIORITY_BADGE[ticket.priority]">{{ PRIORITY_LABEL[ticket.priority] }}</span>
-              <CategoryBadge :category="ticket.category_name" :parent="ticket.category_parent_name" />
+              <span class="priority-text" :class="`priority-${ticket.priority}`">
+                {{ PRIORITY_LABEL[ticket.priority] }}
+              </span>
+              <span class="category-text">{{ formatCategory(ticket) }}</span>
             </div>
           </div>
 
           <div class="ticket-actions" @click.stop>
-            <StatusBadge :status="ticket.status" />
+            <span class="status-text" :class="`status-${ticket.status}`">
+              <span class="status-dot"></span>{{ STATUS_LABEL[ticket.status] || ticket.status }}
+            </span>
 
             <button
               v-if="NEXT_STATUS[ticket.status] && NEXT_STATUS[ticket.status] !== 'closed'"

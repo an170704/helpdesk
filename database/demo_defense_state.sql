@@ -17,6 +17,41 @@ WHERE subject ILIKE '%mouse is not working%'
    OR subject ILIKE 'Example %'
    OR subject ILIKE 'Overdue demo %';
 
+-- 1b. Spread ticket creators so Top requesters has a natural, uneven ranking.
+WITH ranked_tickets AS (
+  SELECT id, row_number() OVER (ORDER BY id) AS rn
+  FROM tickets
+),
+other_requesters AS (
+  SELECT id, row_number() OVER (ORDER BY id) AS rn
+  FROM users
+  WHERE role = 'user'
+    AND lower(email) NOT IN (
+      'user16@company.com',
+      'ngoc.do@company.com',
+      'user10@company.com',
+      'user9@company.com',
+      'hoa.hoang@company.com',
+      'yen.duong@company.com'
+    )
+)
+UPDATE tickets t
+SET created_by = CASE
+  WHEN rt.rn <= 9 THEN (SELECT id FROM users WHERE lower(email) = 'user16@company.com')
+  WHEN rt.rn <= 16 THEN (SELECT id FROM users WHERE lower(email) = 'ngoc.do@company.com')
+  WHEN rt.rn <= 22 THEN (SELECT id FROM users WHERE lower(email) = 'user10@company.com')
+  WHEN rt.rn <= 27 THEN (SELECT id FROM users WHERE lower(email) = 'user9@company.com')
+  WHEN rt.rn <= 31 THEN (SELECT id FROM users WHERE lower(email) = 'hoa.hoang@company.com')
+  WHEN rt.rn <= 34 THEN (SELECT id FROM users WHERE lower(email) = 'yen.duong@company.com')
+  ELSE (
+    SELECT o.id
+    FROM other_requesters o
+    WHERE o.rn = ((rt.rn - 35) % (SELECT count(*) FROM other_requesters)) + 1
+  )
+END
+FROM ranked_tickets rt
+WHERE t.id = rt.id;
+
 -- 2. Keep only Minh Nguyen and Hoang Thi Mai in the Hardware group.
 DELETE FROM group_members
 WHERE group_id = (SELECT id FROM groups WHERE lower(name) = 'hardware');

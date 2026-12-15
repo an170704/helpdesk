@@ -10,4 +10,9 @@ async function getMyStats(req, res) {
   res.json({ stats });
 }
 
-module.exports = { getStats, getMyStats };
+async function getFeedbackList(req, res) {
+  const feedback = await statsService.getFeedbackList();
+  res.json({ feedback });
+}
+
+module.exports = { getStats, getMyStats, getFeedbackList };

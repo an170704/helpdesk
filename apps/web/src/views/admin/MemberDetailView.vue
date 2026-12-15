@@ -5,10 +5,8 @@ import { useAuthStore } from '../../stores/auth'
 import { getUserOverview, updateUser, resetPassword } from '../../api/users'
 import { getGroups } from '../../api/groups'
 import { formatDate } from '../../utils/format'
-import { PRIORITY_LABEL } from '../../utils/status'
+import { PRIORITY_LABEL, STATUS_LABEL } from '../../utils/status'
 import { roleLabel } from '../../utils/roles'
-import StatusBadge from '../../components/StatusBadge.vue'
-import CategoryBadge from '../../components/CategoryBadge.vue'
 import MultiSelect from '../../components/MultiSelect.vue'
 import AvatarUpload from '../../components/AvatarUpload.vue'
 import DropdownSelect from '../../components/DropdownSelect.vue'
@@ -67,6 +65,10 @@ const showAssignedTab = computed(
 const activeTickets = computed(() =>
   activeTab.value === 'created' ? recentCreated.value : recentAssigned.value
 )
+
+function formatCategory(ticket) {
+  return [ticket.category_parent_name, ticket.category_name].filter(Boolean).join(' > ') || '-'
+}
 
 function showNotice(text, type = 'ok') {
   notice.value = { text, type }
@@ -329,7 +331,7 @@ onMounted(load)
             <template v-else>
               <p v-if="!activeTickets.length" class="muted">No tickets yet.</p>
 
-              <div v-else class="table-wrap">
+              <div v-else class="table-wrap member-history-view">
                 <table>
                   <thead>
                     <tr>
@@ -350,9 +352,17 @@ onMounted(load)
                     >
                       <td class="mono">{{ ticket.id }}</td>
                       <td>{{ ticket.subject }}</td>
-                      <td><StatusBadge :status="ticket.status" /></td>
-                      <td><span class="badge badge-gray">{{ PRIORITY_LABEL[ticket.priority] }}</span></td>
-                      <td><CategoryBadge :category="ticket.category_name" :parent="ticket.category_parent_name" /></td>
+                      <td>
+                        <span class="status-text" :class="`status-${ticket.status}`">
+                          <span class="status-dot"></span>{{ STATUS_LABEL[ticket.status] || ticket.status }}
+                        </span>
+                      </td>
+                      <td>
+                        <span class="priority-text" :class="`priority-${ticket.priority}`">
+                          {{ PRIORITY_LABEL[ticket.priority] }}
+                        </span>
+                      </td>
+                      <td><span class="category-text">{{ formatCategory(ticket) }}</span></td>
                       <td class="muted small">{{ formatDate(ticket.created_at) }}</td>
                     </tr>
                   </tbody>
@@ -426,3 +436,5 @@ onMounted(load)
     </template>
   </div>
 </template>
+
+

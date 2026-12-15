@@ -1,5 +1,6 @@
 ﻿<script setup>
 import { computed, onUnmounted, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { Bar, Doughnut } from 'vue-chartjs'
 import {
   Chart as ChartJS,
@@ -15,6 +16,7 @@ import { timeAgo } from '../../utils/format'
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend)
 
+const router = useRouter()
 const stats = ref(null)
 const loading = ref(true)
 const error = ref('')
@@ -67,11 +69,13 @@ const csatRows = computed(() => {
   const total = csat.total || 1
 
   return [
-    { key: 'positive', label: 'Positive', percent: Math.round((csat.positive / total) * 100), barClass: 'bar-green' },
-    { key: 'neutral', label: 'Neutral', percent: Math.round((csat.neutral / total) * 100), barClass: 'bar-amber' },
-    { key: 'negative', label: 'Negative', percent: Math.round((csat.negative / total) * 100), barClass: 'bar-red' },
+    { key: 'positive', label: 'Positive', count: csat.positive, percent: Math.round((csat.positive / total) * 100), barClass: 'bar-green' },
+    { key: 'neutral', label: 'Neutral', count: csat.neutral, percent: Math.round((csat.neutral / total) * 100), barClass: 'bar-amber' },
+    { key: 'negative', label: 'Negative', count: csat.negative, percent: Math.round((csat.negative / total) * 100), barClass: 'bar-red' },
   ]
 })
+
+const csatPositivePercent = computed(() => csatRows.value[0]?.percent ?? 0)
 
 const groupChart = computed(() => ({
   labels: stats.value.byGroup.map((g) => g.name),
@@ -151,6 +155,10 @@ function switchRange(key) {
   range.value = key
   load()
 }
+
+function openRequester(requester) {
+  if (requester?.id) router.push(`/users/${requester.id}`)
+}
 </script>
 
 <template>
@@ -160,8 +168,18 @@ function switchRange(key) {
     <div class="dash-controls">
       <div v-if="updatedLabel" class="dash-meta">
         <span class="muted small">Updated {{ updatedLabel }}</span>
-        <button class="btn btn-ghost btn-small" type="button" :disabled="loading" @click="load">
-          {{ loading ? 'Refreshing...' : 'Refresh' }}
+        <button
+          class="icon-btn"
+          type="button"
+          :disabled="loading"
+          title="Refresh"
+          aria-label="Refresh"
+          @click="load"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v5h-5" />
+          </svg>
         </button>
       </div>
       <div class="range-switch">
@@ -211,10 +229,10 @@ function switchRange(key) {
       </p>
 
       <div class="dash-grid">
-        <div class="card">
+        <div class="card dash-card" role="link" tabindex="0" @click="router.push('/admin?status=open&overdue=1')" @keyup.enter="router.push('/admin?status=open&overdue=1')">
           <div class="card-head">
             <h3>Overdue tickets</h3>
-            <router-link to="/admin?status=open&overdue=1" class="link">View all</router-link>
+            <router-link to="/admin?status=open&overdue=1" class="link" @click.stop>View all</router-link>
           </div>
           <p v-if="!stats.overdueList.length" class="muted">Nothing overdue. Great job!</p>
           <ul v-else class="rank-list overdue-list">
@@ -222,7 +240,7 @@ function switchRange(key) {
               v-for="item in stats.overdueList"
               :key="item.id"
               class="row-link"
-              @click="$router.push(`/tickets/${item.id}`)"
+              @click.stop="$router.push(`/tickets/${item.id}`)"
             >
               <span class="overdue-subject">
                 <span class="mono">#{{ item.id }}</span>
@@ -236,44 +254,55 @@ function switchRange(key) {
           </ul>
         </div>
 
-        <div class="card">
+        <div class="card dash-card" role="link" tabindex="0" @click="router.push('/groups')" @keyup.enter="router.push('/groups')">
           <h3>Tickets by group</h3>
           <div class="chart-box">
             <Doughnut :data="groupChart" :options="baseOptions" />
           </div>
         </div>
 
-        <div class="card">
+        <div class="card dash-card" role="link" tabindex="0" @click="router.push('/admin')" @keyup.enter="router.push('/admin')">
           <h3>Tickets by status per month</h3>
           <div class="chart-box">
             <Bar :data="monthChart" :options="stackedOptions" />
           </div>
         </div>
 
-        <div class="card">
+        <div class="card dash-card" role="link" tabindex="0" @click="router.push('/agents')" @keyup.enter="router.push('/agents')">
           <h3>Workload by agent</h3>
           <div class="chart-box">
             <Bar :data="techChart" :options="horizontalOptions" />
           </div>
         </div>
 
-        <div class="card">
-          <h3>Top requesters</h3>
-          <ul class="rank-list">
-            <li v-for="(requester, index) in stats.topRequesters" :key="requester.name">
+        <div class="card dash-card" role="link" tabindex="0" @click="router.push('/users')" @keyup.enter="router.push('/users')">
+          <div class="card-head">
+            <h3>Top requesters</h3>
+            <span class="muted small">by tickets created</span>
+          </div>
+          <p class="muted small rank-hint">Number of tickets each requester has submitted in the selected period.</p>
+          <ul v-if="stats.topRequesters.length" class="rank-list">
+            <li
+              v-for="(requester, index) in stats.topRequesters"
+              :key="requester.id || requester.name"
+              class="requester-row"
+              @click.stop="openRequester(requester)"
+            >
               <span>
                 <span class="rank-index">{{ index + 1 }}</span>
                 {{ requester.name }}
               </span>
-              <b>{{ requester.count }}</b>
+              <b class="rank-count">
+                {{ requester.count }} <span>ticket{{ requester.count === 1 ? '' : 's' }}</span>
+              </b>
             </li>
           </ul>
         </div>
 
-        <div class="card">
+        <div class="card dash-card" role="link" tabindex="0" @click="router.push('/admin?status=open')" @keyup.enter="router.push('/admin?status=open')">
           <div class="card-head">
             <h3>Unresolved by category</h3>
-            <router-link to="/admin?status=open" class="link">View details</router-link>
+            <router-link to="/admin?status=open" class="link" @click.stop>View details</router-link>
           </div>
           <p v-if="!stats.unresolvedByCategory.length" class="muted">Nothing open. Great job!</p>
           <ul v-else class="rank-list">
@@ -284,19 +313,35 @@ function switchRange(key) {
           </ul>
         </div>
 
-        <div class="card">
+        <div class="card csat-card dash-card" role="link" tabindex="0" @click="router.push('/feedback')" @keyup.enter="router.push('/feedback')">
           <div class="card-head">
-            <h3>Customer satisfaction</h3>
-            <span class="muted small">{{ stats.csat.total }} response(s)</span>
+            <div>
+              <h3>Customer satisfaction</h3>
+              <p class="muted small csat-subtitle">{{ stats.csat.total }} response(s)</p>
+            </div>
+            <span class="link">View details</span>
           </div>
           <p v-if="!stats.csat.total" class="muted">No ratings yet.</p>
           <template v-else>
-            <div v-for="row in csatRows" :key="row.key" class="csat-row">
-              <span class="csat-label">{{ row.label }}</span>
-              <div class="bar-track">
-                <div class="bar-fill" :class="row.barClass" :style="{ width: row.percent + '%' }"></div>
+            <div class="csat-hero">
+              <div class="csat-hero-score">{{ csatPositivePercent }}%</div>
+              <div>
+                <div class="csat-hero-title">Positive feedback</div>
+                <div class="muted small">{{ stats.csat.positive }} of {{ stats.csat.total }} responses</div>
               </div>
-              <span class="csat-value">{{ row.percent }}%</span>
+            </div>
+            <div class="csat-bars">
+              <div v-for="row in csatRows" :key="row.key" class="csat-bar-row">
+                <div class="csat-bar-head">
+                  <span class="csat-label">
+                    <span class="csat-dot" :class="row.barClass"></span>{{ row.label }}
+                  </span>
+                  <span class="csat-value">{{ row.count }} · {{ row.percent }}%</span>
+                </div>
+                <div class="bar-track">
+                  <div class="bar-fill" :class="row.barClass" :style="{ width: row.percent + '%' }"></div>
+                </div>
+              </div>
             </div>
           </template>
         </div>
@@ -306,3 +351,108 @@ function switchRange(key) {
   </div>
 </template>
 
+
+<style scoped>
+.rank-hint {
+  margin: 2px 0 8px;
+  line-height: 1.4;
+}
+
+.rank-count span {
+  margin-left: 2px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.requester-row {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.requester-row:hover {
+  background: #f7f9ff;
+}
+
+.dash-card {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dash-card:hover {
+  border-color: #c7dbff;
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.08);
+}
+
+.csat-subtitle {
+  margin: 2px 0 0;
+}
+
+.csat-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  margin: 8px 0 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f0fdf4 0%, #f7f9ff 100%);
+  border: 1px solid #d9f0e1;
+}
+
+.csat-hero-score {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  color: #15803d;
+}
+
+.csat-hero-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.csat-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.csat-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.csat-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.csat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.csat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.csat-value {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.csat-bar-row .bar-track {
+  width: 100%;
+  height: 8px;
+}
+</style>

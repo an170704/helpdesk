@@ -97,10 +97,12 @@ async function getStats({ range = 'all' } = {}) {
        GROUP BY 1 ORDER BY 2 DESC`
     ),
     pool.query(
-      `SELECT u.full_name AS name, count(*)::int AS count
+      `SELECT u.id, u.full_name AS name, count(*)::int AS count
        FROM tickets t JOIN users u ON u.id = t.created_by
        WHERE ${ticketRange('t')}
-       GROUP BY 1 ORDER BY 2 DESC LIMIT 5`
+       GROUP BY u.id, u.full_name
+       ORDER BY count DESC, u.full_name ASC
+       LIMIT 6`
     ),
     pool.query(
       `SELECT round(avg(EXTRACT(EPOCH FROM (first_start - created_at)) / 3600)::numeric, 1)
@@ -207,4 +209,41 @@ async function getMyStats(userId) {
   return { tickets: ticketsResult.rows[0], csat };
 }
 
-module.exports = { getStats, getMyStats };
+async function getFeedbackList() {
+  const { rows } = await pool.query(
+    `SELECT f.id, f.ticket_id, f.rating, f.comment, f.created_at AS rated_at,
+            t.subject, t.status, t.priority, t.created_at,
+            t.resolved_at, t.closed_at,
+            c.name AS category_name,
+            cp.name AS category_parent_name,
+            g.name AS group_name,
+            au.full_name AS assigned_name,
+            au.email AS assigned_email,
+            cu.full_name AS requester_name,
+            (SELECT min(h.created_at)
+             FROM ticket_history h
+             WHERE h.ticket_id = t.id
+               AND h.action = 'status_changed'
+               AND h.to_status = 'in_progress') AS first_response_at
+     FROM ticket_feedback f
+     JOIN tickets t ON t.id = f.ticket_id
+     LEFT JOIN categories c ON c.id = t.category_id
+     LEFT JOIN categories cp ON cp.id = c.parent_id
+     LEFT JOIN groups g ON g.id = t.group_id
+     LEFT JOIN users au ON au.id = t.assigned_to
+     LEFT JOIN users cu ON cu.id = t.created_by
+     ORDER BY f.created_at DESC, f.id DESC`
+  );
+
+  return rows.map((row) => {
+    const firstResponse = row.first_response_at ? new Date(row.first_response_at) : null;
+    const createdAt = row.created_at ? new Date(row.created_at) : null;
+    const responseHours =
+      firstResponse && createdAt
+        ? Math.max(0, (firstResponse.getTime() - createdAt.getTime()) / 3600000)
+        : null;
+    return { ...row, response_hours: responseHours };
+  });
+}
+
+module.exports = { getStats, getMyStats, getFeedbackList };

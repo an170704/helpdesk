@@ -7,6 +7,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/me', requireRole('technician'), statsController.getMyStats);
+router.get('/feedback', requireRole('admin'), statsController.getFeedbackList);
 router.get('/', requireRole('admin'), statsController.getStats);
 
 module.exports = router;

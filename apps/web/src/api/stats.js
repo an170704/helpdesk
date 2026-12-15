@@ -8,3 +8,7 @@ export function getStats(range = 'all') {
 export function getMyStats() {
   return api.get('/stats/me').then((res) => res.data.stats)
 }
+
+export function getFeedbackList() {
+  return api.get('/stats/feedback').then((res) => res.data.feedback)
+}

@@ -6,6 +6,7 @@ const inboundService = require('./modules/email/inbound.service');
 
 const PORT = process.env.PORT || 3000;
 const ESCALATION_INTERVAL_MS = 5 * 60 * 1000;
+const DUE_SOON_INTERVAL_MS = 60 * 1000;
 const EMAIL_INTERVAL_MS = 2 * 1000;
 const INBOUND_INTERVAL_MS = 5 * 1000;
 
@@ -26,9 +27,22 @@ async function runOverdueEscalation() {
   }
 }
 
+async function runDueSoonReminders() {
+  try {
+    const tickets = await ticketService.notifyDueSoonTickets();
+    if (tickets.length) {
+      console.log(`Sent due-soon reminder(s) for ${tickets.length} ticket(s)`);
+    }
+  } catch (err) {
+    console.error('Due-soon reminder failed:', err.message);
+  }
+}
+
 // Catch tickets that became overdue while the server was idle, then poll periodically.
 setTimeout(runOverdueEscalation, 15000);
 setInterval(runOverdueEscalation, ESCALATION_INTERVAL_MS);
+setTimeout(runDueSoonReminders, 10000);
+setInterval(runDueSoonReminders, DUE_SOON_INTERVAL_MS);
 
 async function runEmailQueue() {
   try {

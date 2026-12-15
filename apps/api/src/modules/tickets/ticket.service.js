@@ -188,6 +188,49 @@ async function updateStatus({ ticketId, actorId, actorRole, status, note }) {
   return updated;
 }
 
+async function notifyDueSoonTickets({ ticketId = null } = {}) {
+  const params = [];
+  let filter = '';
+  if (ticketId != null) {
+    params.push(ticketId);
+    filter = ` AND id = $${params.length}`;
+  }
+
+  const { rows } = await pool.query(
+    `SELECT id, subject, assigned_to
+     FROM tickets
+     WHERE status IN ('pending', 'in_progress')
+       AND due_at IS NOT NULL
+       AND due_at > now()
+       AND due_at <= now() + interval '5 minutes'
+       AND NOT EXISTS (
+         SELECT 1 FROM notifications n
+         WHERE n.ticket_id = tickets.id AND n.type = 'due_soon'
+       )${filter}
+     ORDER BY due_at ASC`,
+    params
+  );
+
+  const notified = [];
+  for (const ticket of rows) {
+    if (ticket.assigned_to) {
+      await notificationService.createMany([ticket.assigned_to], {
+        type: 'due_soon',
+        ticketId: ticket.id,
+        message: `Ticket #${ticket.id} is due in 5 minutes: ${ticket.subject}`,
+      });
+    }
+    await notificationService.notifyAdmins(null, {
+      type: 'due_soon',
+      ticketId: ticket.id,
+      message: `Ticket #${ticket.id} is due in 5 minutes: ${ticket.subject}`,
+    });
+    notified.push({ id: ticket.id, subject: ticket.subject });
+  }
+
+  return notified;
+}
+
 async function escalateOverdueTickets({ actorId = null, excludeDemo = false } = {}) {
   const escalated = await withTransaction(async (client) => {
     const { rows } = await client.query(
@@ -204,9 +247,17 @@ async function escalateOverdueTickets({ actorId = null, excludeDemo = false } = 
          ORDER BY due_at ASC
          FOR UPDATE SKIP LOCKED
        )
-       RETURNING id, subject, assigned_to, created_by, priority, due_at`,
+       RETURNING id, subject, assigned_to, group_id, created_by, priority, due_at`,
       [excludeDemo]
     );
+
+    const settingResult = await client.query(
+      "SELECT value FROM settings WHERE key = 'default_max_open_tickets' LIMIT 1"
+    );
+    const defaultCapacity =
+      settingResult.rows[0] && /^\d+$/.test(settingResult.rows[0].value || '')
+        ? Number(settingResult.rows[0].value)
+        : 5;
 
     for (const ticket of rows) {
       await client.query(
@@ -218,28 +269,113 @@ async function escalateOverdueTickets({ actorId = null, excludeDemo = false } = 
           `Overdue since ${new Date(ticket.due_at).toISOString()} — escalated to the support lead`,
         ]
       );
+
+      ticket.reassigned = false;
+      ticket.old_assignee = null;
+      ticket.new_assignee = null;
+
+      if (!ticket.assigned_to) continue;
+
+      const oldAgentResult = await client.query(
+        'SELECT id, full_name, email FROM users WHERE id = $1',
+        [ticket.assigned_to]
+      );
+      const oldAgent = oldAgentResult.rows[0] || null;
+      ticket.old_assignee = oldAgent;
+
+      if (!ticket.group_id) continue;
+
+      const groupResult = await client.query(
+        'SELECT id, assignment_mode FROM groups WHERE id = $1',
+        [ticket.group_id]
+      );
+      const group = groupResult.rows[0];
+      if (!group || group.assignment_mode === 'manual') continue;
+
+      const candidateResult = await client.query(
+        `SELECT u.id, u.full_name, u.email, u.max_open_tickets, u.last_assigned_at,
+                (SELECT count(*)::int
+                 FROM tickets t
+                 WHERE t.assigned_to = u.id
+                   AND t.status IN ('pending', 'in_progress')) AS open_tickets
+         FROM group_members gm
+         JOIN users u ON u.id = gm.user_id
+         WHERE gm.group_id = $1
+           AND u.role = 'technician'
+           AND u.is_active = TRUE
+           AND u.id <> $2
+         ORDER BY open_tickets ASC, u.last_assigned_at ASC NULLS FIRST, u.id ASC`,
+        [ticket.group_id, ticket.assigned_to]
+      );
+
+      const replacement = candidateResult.rows.find((candidate) => {
+        const capacity =
+          candidate.max_open_tickets == null
+            ? defaultCapacity
+            : Number(candidate.max_open_tickets);
+        return capacity > 0 && candidate.open_tickets < capacity;
+      });
+
+      if (!replacement) continue;
+
+      await client.query(
+        'UPDATE tickets SET assigned_to = $2, updated_at = now() WHERE id = $1',
+        [ticket.id, replacement.id]
+      );
+      await client.query(
+        'UPDATE users SET last_assigned_at = now() WHERE id = $1',
+        [replacement.id]
+      );
+      await client.query(
+        `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
+         VALUES ($1, $2, 'assigned', $3)`,
+        [
+          ticket.id,
+          actorId,
+          `auto-reassigned from ${oldAgent?.full_name || 'previous agent'} to ${replacement.full_name} after SLA overdue`,
+        ]
+      );
+
+      ticket.assigned_to = replacement.id;
+      ticket.new_assignee = replacement;
+      ticket.reassigned = true;
     }
 
     return rows;
   });
 
   for (const ticket of escalated) {
-    if (ticket.assigned_to) {
+    if (ticket.reassigned && ticket.old_assignee && ticket.new_assignee) {
+      await notificationService.createMany([ticket.old_assignee.id], {
+        type: 'reassigned',
+        ticketId: ticket.id,
+        message: `Ticket #${ticket.id} was reassigned because it became overdue: ${ticket.subject}`,
+      });
+      await notificationService.createMany([ticket.new_assignee.id], {
+        type: 'assigned',
+        ticketId: ticket.id,
+        message: `Ticket #${ticket.id} was assigned to you after the previous agent missed the deadline: ${ticket.subject}`,
+      });
+    } else if (ticket.assigned_to) {
       await notificationService.createMany([ticket.assigned_to], {
         type: 'escalated',
         ticketId: ticket.id,
         message: `Ticket #${ticket.id} is overdue and has been escalated: ${ticket.subject}`,
       });
     }
+
     const overdueNotice = await pool.query(
       "SELECT 1 FROM notifications WHERE ticket_id = $1 AND type = 'overdue' LIMIT 1",
       [ticket.id]
     );
     if (!overdueNotice.rows.length) {
+      const message = ticket.reassigned
+        ? `Overdue ticket #${ticket.id} auto-reassigned from ${ticket.old_assignee?.full_name || 'previous agent'} to ${ticket.new_assignee?.full_name || 'another agent'}: ${ticket.subject}`
+        : `Overdue ticket escalated: #${ticket.id} ${ticket.subject}`;
       await notificationService.notifyAdmins(null, {
         type: 'escalated',
         ticketId: ticket.id,
-        message: `Overdue ticket escalated: #${ticket.id} ${ticket.subject}`,
+        message,
       });
     }
   }
@@ -627,6 +763,7 @@ module.exports = {
   updatePriority,
   updateCategory,
   assignTicket,
+  notifyDueSoonTickets,
   deleteTicket,
   findRecent,
   findHistory,
