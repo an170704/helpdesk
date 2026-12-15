@@ -33,9 +33,13 @@ Kiểm tra HelpBot đang bật và LLM API key hợp lệ trong Chatbot settings
 
 Đăng nhập `user@company.com`, bấm `New Ticket`.
 
+> "Let's start from the requester side. This is the requester portal, where users can create a ticket, track their requests, or read the FAQ."
+
 Nhập Subject `Mouse is not working`.
 
 Nhập Description `My mouse cursor does not move on my computer.`
+
+> "The description uses the QuillJS rich-text editor, so the requester can format the text and add screenshots or images. The form also supports file attachments."
 
 Chỉ phần AI suggestion đang loading.
 
@@ -56,6 +60,8 @@ Chỉ ticket vừa tạo đang `Pending`, chưa có assignee.
 ---
 
 ## 2. Admin so sánh Round-robin và Load-based — 1:40
+
+> "Now I'll switch to the admin side to show how the new ticket is picked up and assigned."
 
 Đăng nhập `admin@company.com`, vào `Groups`, mở `Hardware`, sang tab `Assignment`, chọn `Round-robin`, bấm `Save assignment mode`.
 
