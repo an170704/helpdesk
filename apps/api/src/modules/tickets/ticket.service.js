@@ -188,7 +188,7 @@ async function updateStatus({ ticketId, actorId, actorRole, status, note }) {
   return updated;
 }
 
-async function escalateOverdueTickets({ actorId = null } = {}) {
+async function escalateOverdueTickets({ actorId = null, excludeDemo = false } = {}) {
   const escalated = await withTransaction(async (client) => {
     const { rows } = await client.query(
       `UPDATE tickets
@@ -200,10 +200,12 @@ async function escalateOverdueTickets({ actorId = null } = {}) {
            AND due_at IS NOT NULL
            AND due_at < now()
            AND escalated_at IS NULL
+           AND ($1::boolean = FALSE OR subject NOT ILIKE 'Overdue demo %')
          ORDER BY due_at ASC
          FOR UPDATE SKIP LOCKED
        )
-       RETURNING id, subject, assigned_to, created_by, priority, due_at`
+       RETURNING id, subject, assigned_to, created_by, priority, due_at`,
+      [excludeDemo]
     );
 
     for (const ticket of rows) {

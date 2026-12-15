@@ -15,7 +15,9 @@ app.listen(PORT, () => {
 
 async function runOverdueEscalation() {
   try {
-    const tickets = await ticketService.escalateOverdueTickets();
+    // Demo overdue tickets notify the admin immediately and wait for the
+    // manual Escalate button instead of being auto-escalated by the scheduler.
+    const tickets = await ticketService.escalateOverdueTickets({ excludeDemo: true });
     if (tickets.length) {
       console.log(`Escalated ${tickets.length} overdue ticket(s)`);
     }

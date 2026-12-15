@@ -82,6 +82,14 @@ export function resetAgentLastAssigned() {
   return api.post('/settings/demo/reset-agent-last-assigned').then((res) => res.data)
 }
 
+export function resetTech1LastAssigned() {
+  return api.post('/settings/demo/reset-tech1-last-assigned').then((res) => res.data)
+}
+
+export function resetTech4LastAssigned() {
+  return api.post('/settings/demo/reset-tech4-last-assigned').then((res) => res.data)
+}
+
 export function createOverdueDemoTickets() {
   return api.post('/settings/demo/overdue-tickets').then((res) => res.data)
 }

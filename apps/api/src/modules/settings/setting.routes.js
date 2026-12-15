@@ -27,6 +27,8 @@ router.get('/email/inbound/:id', settingController.getEmailInboundItem);
 router.post('/email/inbound/process', settingController.processEmailInbound);
 router.post('/demo/refresh-example-due', settingController.refreshExampleDue);
 router.post('/demo/reset-agent-last-assigned', settingController.resetAgentLastAssigned);
+router.post('/demo/reset-tech1-last-assigned', settingController.resetTech1LastAssigned);
+router.post('/demo/reset-tech4-last-assigned', settingController.resetTech4LastAssigned);
 router.post('/demo/overdue-tickets', settingController.createOverdueDemoTickets);
 router.get('/demo', settingController.getDemoStatus);
 router.put('/demo/test-mode', settingController.setDemoTestMode);

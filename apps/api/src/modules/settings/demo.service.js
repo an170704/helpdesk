@@ -7,14 +7,15 @@ const TEST_GROUP_NAME = 'Test';
 const TEST_TICKET_COUNT = 12;
 
 // The order is intentional: T4 is the oldest, then T1, T2, T3, T5, T6.
-// T1 has capacity 2 so it fills before T3 during the load-based pass.
+// This helper only resets last_assigned_at; capacity and assignment mode are
+// left as configured by the demo setup.
 const AUTO_ASSIGN_AGENTS = [
-  { email: 't1@company.com', capacity: 2, age: '5 hours' },
-  { email: 't2@company.com', capacity: 3, age: '4 hours' },
-  { email: 't3@company.com', capacity: 3, age: '3 hours' },
-  { email: 't4@company.com', capacity: 3, age: '6 hours' },
-  { email: 't5@company.com', capacity: 3, age: '2 hours' },
-  { email: 't6@company.com', capacity: 3, age: '1 hour' },
+  { email: 't1@company.com', age: '5 hours' },
+  { email: 't2@company.com', age: '4 hours' },
+  { email: 't3@company.com', age: '3 hours' },
+  { email: 't4@company.com', age: '6 hours' },
+  { email: 't5@company.com', age: '2 hours' },
+  { email: 't6@company.com', age: '1 hour' },
 ];
 
 async function getDemoStatus() {
@@ -143,37 +144,22 @@ async function deactivateTestData() {
   return getDemoStatus();
 }
 
-// Resets the Test agents for the auto-assignment demo:
-// T4 oldest -> T1 -> T2 -> T3 -> T5 -> T6, T1 capacity 2, T3 capacity 3,
-// and the Test group back to round-robin. The Settings button calls this.
-async function resetAutoAssignAgents() {
+// Resets only last_assigned_at for the Test agents, so the rotation starts
+// from T4 oldest -> T1 -> T2 -> T3 -> T5 -> T6. It does not change capacity,
+// assignment mode, or any ticket assignment.
+async function resetAgentLastAssigned() {
   const client = await pool.connect();
   let updated = 0;
 
   try {
     await client.query('BEGIN');
 
-    const groupResult = await client.query(
-      'SELECT id FROM groups WHERE lower(name) = $1 LIMIT 1',
-      [TEST_GROUP_NAME.toLowerCase()]
-    );
-    const group = groupResult.rows[0];
-    if (!group) {
-      throw new AppError(404, 'Test group not found — the auto-assignment demo group is missing');
-    }
-
-    await client.query(
-      "UPDATE groups SET assignment_mode = 'round_robin' WHERE id = $1",
-      [group.id]
-    );
-
     for (const agent of AUTO_ASSIGN_AGENTS) {
       const result = await client.query(
         `UPDATE users
-         SET max_open_tickets = $2,
-             last_assigned_at = now() - ($3::interval)
+         SET last_assigned_at = now() - ($2::interval)
          WHERE email = $1`,
-        [agent.email, agent.capacity, agent.age]
+        [agent.email, agent.age]
       );
       updated += result.rowCount;
     }
@@ -186,7 +172,7 @@ async function resetAutoAssignAgents() {
     client.release();
   }
 
-  return { updated, assignmentMode: 'round_robin' };
+  return { updated };
 }
 
 // Creates a few overdue (but NOT yet escalated) tickets so the admin can then
@@ -273,10 +259,31 @@ async function createOverdueDemoTickets(adminId) {
   return { created };
 }
 
+const HARDWARE_DEMO_AGENTS = {
+  tech1: { email: 'tech1@company.com', age: '3 days', label: 'Tech1 (oldest last assigned)' },
+  tech4: { email: 'tech4@company.com', age: '1 hour', label: 'Tech4 (idle / recent last assigned)' },
+};
+
+async function resetHardwareAgentLastAssigned(agentKey) {
+  const agent = HARDWARE_DEMO_AGENTS[agentKey];
+  if (!agent) throw new AppError(404, 'Hardware demo agent not found');
+
+  const result = await pool.query(
+    `UPDATE users
+     SET last_assigned_at = now() - ($2::interval)
+     WHERE lower(email) = lower($1)`,
+    [agent.email, agent.age]
+  );
+  if (!result.rowCount) throw new AppError(404, 'Hardware demo agent not found');
+
+  return { updated: result.rowCount, agent: agentKey, label: agent.label };
+}
+
 module.exports = {
   getDemoStatus,
   activateTestData,
   deactivateTestData,
-  resetAutoAssignAgents,
+  resetAgentLastAssigned,
+  resetHardwareAgentLastAssigned,
   createOverdueDemoTickets,
 };

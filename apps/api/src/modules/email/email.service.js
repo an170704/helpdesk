@@ -61,6 +61,80 @@ function buildEmail({ ticket, message }) {
   return { subject, html, text };
 }
 
+function buildUserMail({ text, senderName, senderEmail }) {
+  const safeText = escapeHtml(text).replace(/\r?\n/g, '<br/>');
+  const senderLine =
+    senderName || senderEmail
+      ? `<p style="margin:18px 0 0;color:#7a7592;font-size:12px">Sent by ${escapeHtml(
+          senderName || senderEmail
+        )}${senderName && senderEmail ? ` &lt;${escapeHtml(senderEmail)}&gt;` : ''}</p>`
+      : '';
+
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;background:#f4f2fb;font-family:Segoe UI,Arial,sans-serif;color:#221d3b">
+    <div style="max-width:560px;margin:24px auto;background:#fff;border:1px solid #e8e4f4;border-radius:16px;overflow:hidden">
+      <div style="padding:18px 22px;background:#2563eb;color:#fff">
+        <strong style="font-size:18px">HurtDesk</strong>
+        <div style="font-size:12px;opacity:.85">Internal support</div>
+      </div>
+      <div style="padding:22px">
+        <p style="margin:0 0 18px;line-height:1.55">${safeText}</p>
+        ${senderLine}
+      </div>
+    </div>
+  </body>
+</html>`;
+
+  const textBody = `${text}${
+    senderName || senderEmail
+      ? `\n\nSent by ${senderName || senderEmail}${
+          senderName && senderEmail ? ` <${senderEmail}>` : ''
+        }`
+      : ''
+  }`;
+  return { html, text: textBody };
+}
+
+async function enqueueUserMail({
+  notificationId,
+  to,
+  subject,
+  text,
+  replyTo,
+  senderName,
+  senderEmail,
+}) {
+  const config = await settingService.getEmailConfig();
+  if (!config.enabled || !config.host || !to || !subject || !text) return null;
+
+  const content = buildUserMail({ text, senderName, senderEmail });
+  const messageId = buildMessageId();
+  const { rows } = await pool.query(
+    `INSERT INTO email_outbox
+       (notification_id, to_email, subject, html, text_body, reply_to, message_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id`,
+    [
+      notificationId || null,
+      to,
+      subject,
+      content.html,
+      content.text,
+      replyTo || null,
+      messageId,
+    ]
+  );
+
+  setImmediate(() => {
+    processOutbox().catch((err) => {
+      console.error('Email immediate send failed:', err.message);
+    });
+  });
+
+  return rows[0];
+}
+
 async function createTransport(config) {
   return nodemailer.createTransport({
     host: config.host,
@@ -237,6 +311,7 @@ async function retryEmail(id) {
 
 module.exports = {
   enqueueMany,
+  enqueueUserMail,
   processOutbox,
   sendTestEmail,
   listOutbox,

@@ -6,6 +6,8 @@ import {
   getDemoStatus,
   refreshExampleDue,
   resetAgentLastAssigned,
+  resetTech1LastAssigned,
+  resetTech4LastAssigned,
   setDemoTestMode,
 } from '../../api/settings'
 
@@ -13,6 +15,8 @@ const router = useRouter()
 
 const refreshingDemo = ref(false)
 const resettingAgents = ref(false)
+const resettingTech1 = ref(false)
+const resettingTech4 = ref(false)
 const creatingOverdueTickets = ref(false)
 const demoNotice = ref('')
 const demoError = ref('')
@@ -133,25 +137,45 @@ async function refreshDemoDueDates() {
 }
 
 async function resetDemoAgentTimes() {
-  if (
-    !window.confirm(
-      'Reset T1-T6: T4 oldest, then T1, T2, T3, T5, T6; T1 capacity 2, T3 capacity 3; Test group Round-robin?'
-    )
-  ) {
-    return
-  }
-
   resettingAgents.value = true
   demoNotice.value = ''
   demoError.value = ''
 
   try {
     const result = await resetAgentLastAssigned()
-    demoNotice.value = `Reset ${result.updated} agent(s); Test group is Round-robin.`
+    demoNotice.value = `Reset last assigned time for ${result.updated} agent(s).`
   } catch (err) {
     demoError.value = err.response?.data?.message || 'Could not reset the demo agents'
   } finally {
     resettingAgents.value = false
+  }
+}
+
+async function resetTech1Time() {
+  resettingTech1.value = true
+  demoNotice.value = ''
+  demoError.value = ''
+  try {
+    const result = await resetTech1LastAssigned()
+    demoNotice.value = `Reset last assigned time for ${result.label}.`
+  } catch (err) {
+    demoError.value = err.response?.data?.message || 'Could not reset Tech1 last assigned time'
+  } finally {
+    resettingTech1.value = false
+  }
+}
+
+async function resetTech4Time() {
+  resettingTech4.value = true
+  demoNotice.value = ''
+  demoError.value = ''
+  try {
+    const result = await resetTech4LastAssigned()
+    demoNotice.value = `Reset last assigned time for ${result.label}.`
+  } catch (err) {
+    demoError.value = err.response?.data?.message || 'Could not reset Tech4 last assigned time'
+  } finally {
+    resettingTech4.value = false
   }
 }
 
@@ -267,10 +291,29 @@ async function createOverdueTicketsNow() {
 
       <div class="card demo-tools" style="margin-top: 12px">
         <div>
+          <b>Hardware demo agents</b>
+          <p class="muted small">
+            Reset only the last assigned time for the two Hardware demo agents. Tech1 becomes the oldest
+            (3 days ago); Tech4 becomes recent (1 hour ago).
+          </p>
+        </div>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <button class="btn btn-small" type="button" :disabled="resettingTech1" @click="resetTech1Time">
+            {{ resettingTech1 ? 'Resetting...' : 'Tech1: oldest' }}
+          </button>
+          <button class="btn btn-small" type="button" :disabled="resettingTech4" @click="resetTech4Time">
+            {{ resettingTech4 ? 'Resetting...' : 'Tech4: recent' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="card demo-tools" style="margin-top: 12px">
+        <div>
           <b>Reset last assigned</b>
           <p class="muted small">
-            Admin-only helper for the auto-assign demo: T4 is the oldest, then T1, T2, T3, T5, T6;
-            T1 capacity 2, T3 capacity 3; Test group Round-robin.
+            Admin-only helper for the auto-assign demo: sets T4 as the oldest, then T1, T2, T3, T5, T6.
+            Only the last assigned time is changed; capacity and assignment mode stay as configured.
           </p>
         </div>
 

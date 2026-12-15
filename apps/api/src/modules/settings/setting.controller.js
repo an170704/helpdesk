@@ -357,7 +357,15 @@ async function refreshExampleDue(req, res) {
 }
 
 async function resetAgentLastAssigned(req, res) {
-  res.json(await demoService.resetAutoAssignAgents());
+  res.json(await demoService.resetAgentLastAssigned());
+}
+
+async function resetTech1LastAssigned(req, res) {
+  res.json(await demoService.resetHardwareAgentLastAssigned('tech1'));
+}
+
+async function resetTech4LastAssigned(req, res) {
+  res.json(await demoService.resetHardwareAgentLastAssigned('tech4'));
 }
 
 async function getDemoStatus(req, res) {
@@ -438,6 +446,8 @@ module.exports = {
   processEmailInbound,
   refreshExampleDue,
   resetAgentLastAssigned,
+  resetTech1LastAssigned,
+  resetTech4LastAssigned,
   createOverdueDemoTickets,
   getDemoStatus,
   setDemoTestMode,

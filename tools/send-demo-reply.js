@@ -5,13 +5,12 @@
 //   node tools/send-demo-reply.js 112 "Confirmed, the issue is resolved."
 //   node tools/send-demo-reply.js reply+112@hurtdesk.local "Confirmed, the issue is resolved."
 //
-// The sender is t1@company.com, the assigned agent for the demo assignment
-// emails; use it only for tickets assigned to that agent.
+// The sender is resolved from the ticket's assigned agent, so the reply is
+// accepted as a comment from that agent.
 
 const nodemailer = require('../apps/api/node_modules/nodemailer');
 
 const API_URL = process.env.API_URL || 'http://127.0.0.1:3000';
-const FROM = process.env.DEMO_REPLY_FROM || 't1@company.com';
 const [, , target, ...bodyParts] = process.argv;
 
 if (!target) {
@@ -39,7 +38,7 @@ const smtp = nodemailer.createTransport({
   secure: false,
 });
 
-async function triggerInbound() {
+async function adminLogin() {
   const login = await fetch(`${API_URL}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -51,6 +50,32 @@ async function triggerInbound() {
   }
 
   const { token } = await login.json();
+  return token;
+}
+
+async function resolveSender(token) {
+  if (process.env.DEMO_REPLY_FROM) return process.env.DEMO_REPLY_FROM;
+
+  const ticketResponse = await fetch(`${API_URL}/api/tickets/${ticketId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!ticketResponse.ok) return 't1@company.com';
+
+  const ticketData = await ticketResponse.json();
+  const assignedId = ticketData.ticket?.assigned_to;
+  if (!assignedId) return 't1@company.com';
+
+  const directoryResponse = await fetch(`${API_URL}/api/users/directory`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!directoryResponse.ok) return 't1@company.com';
+
+  const directory = await directoryResponse.json();
+  const agent = (directory.users || []).find((user) => user.id === assignedId);
+  return agent?.email || 't1@company.com';
+}
+
+async function triggerInbound(token) {
   const response = await fetch(`${API_URL}/api/settings/email/inbound/process`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
@@ -67,15 +92,18 @@ async function triggerInbound() {
 }
 
 (async () => {
+  const token = await adminLogin();
+  const from = await resolveSender(token);
+
   const info = await smtp.sendMail({
-    from: FROM,
+    from,
     to,
     subject,
     text: body,
   });
 
-  console.log(`Reply sent to ${to}: ${info.messageId}`);
-  await triggerInbound();
+  console.log(`Reply from ${from} sent to ${to}: ${info.messageId}`);
+  await triggerInbound(token);
   console.log('Open the ticket to show the new public comment.');
 })().catch((err) => {
   console.error('FAILED:', err.message);

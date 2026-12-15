@@ -1,5 +1,6 @@
 const pool = require('../../config/db');
 const AppError = require('../../utils/AppError');
+const emailService = require('../email/email.service');
 
 // The notifications table is the per-recipient mail store:
 // ticket/system events land in it via notificationService.createMany,
@@ -88,6 +89,24 @@ async function listTrashThreads(userId, { q = '', unreadOnly = false, limit = 10
     .map(({ matches, ...thread }) => thread);
 }
 
+function collapseThreads(rows) {
+  const threads = new Map();
+  for (const row of rows) {
+    const key = row.thread_id || row.id;
+    let thread = threads.get(key);
+    if (!thread) {
+      // Rows are newest first, so the first row is the conversation preview.
+      thread = { ...row, thread_count: 0, thread_ids: [], is_read: true, is_starred: true };
+      threads.set(key, thread);
+    }
+    thread.thread_count += 1;
+    thread.thread_ids.push(row.id);
+    thread.is_read = thread.is_read && row.is_read;
+    thread.is_starred = thread.is_starred && row.is_starred;
+  }
+  return [...threads.values()];
+}
+
 async function listMessages(userId, { folder = 'inbox', q = '', unreadOnly = false, limit = 100 }) {
   if (!FOLDERS.includes(folder) && folder !== 'starred') {
     throw new AppError(400, 'Invalid folder');
@@ -115,7 +134,7 @@ async function listMessages(userId, { folder = 'inbox', q = '', unreadOnly = fal
      LIMIT $${params.push(limit)}`,
     params
   );
-  return rows;
+  return collapseThreads(rows);
 }
 
 async function getMessage(userId, id) {
@@ -192,10 +211,16 @@ async function sendMessage(userId, { to, cc, bcc, subject, body, threadId, inRep
   if (allIds.includes(userId)) throw new AppError(400, 'You cannot send mail to yourself');
 
   const { rows: recipients } = await pool.query(
-    'SELECT id FROM users WHERE id = ANY($1::int[]) AND is_active = TRUE',
+    'SELECT id, email, full_name FROM users WHERE id = ANY($1::int[]) AND is_active = TRUE',
     [allIds]
   );
   if (recipients.length !== allIds.length) throw new AppError(400, 'Unknown recipient');
+  const recipientById = new Map(recipients.map((user) => [user.id, user]));
+  const senderResult = await pool.query(
+    'SELECT full_name, email FROM users WHERE id = $1',
+    [userId]
+  );
+  const sender = senderResult.rows[0] || null;
 
   const mailSubject = String(subject || '').trim();
   const mailBody = String(body || '').trim();
@@ -231,7 +256,7 @@ async function sendMessage(userId, { to, cc, bcc, subject, body, threadId, inRep
     `INSERT INTO notifications
        (user_id, type, message, sender_id, subject, recipient_ids, cc_ids, bcc_ids, folder, is_read, thread_id, in_reply_to)
      SELECT unnest($1::int[]), 'mail', $2, $3, $4, $5::int[], $6::int[], $7::int[], 'inbox', FALSE, $8, $9
-     RETURNING id`,
+     RETURNING id, user_id`,
     [allIds, mailBody, userId, mailSubject, recipientIds, ccIds, bccIds, thread, replyTo]
   );
   if (!thread) thread = inserted.rows[0].id;
@@ -250,6 +275,26 @@ async function sendMessage(userId, { to, cc, bcc, subject, body, threadId, inRep
     [userId, mailBody, mailSubject, recipientIds, ccIds, bccIds, thread, replyTo]
   );
 
+  // Also deliver the message to each recipient's real mailbox through the
+  // outbox/SMTP pipeline (Mailpit in the demo), not only the in-app inbox.
+  try {
+    for (const row of inserted.rows) {
+      const recipient = recipientById.get(row.user_id);
+      if (!recipient?.email) continue;
+      await emailService.enqueueUserMail({
+        notificationId: row.id,
+        to: recipient.email,
+        subject: mailSubject,
+        text: mailBody,
+        replyTo: sender?.email || null,
+        senderName: sender?.full_name || null,
+        senderEmail: sender?.email || null,
+      });
+    }
+  } catch (err) {
+    console.error('Mail email delivery failed:', err.message);
+  }
+
   return sent[0];
 }
 
@@ -259,7 +304,15 @@ async function updateMessage(userId, id, { folder, isRead, isStarred }) {
 
   if (folder !== undefined) {
     if (!MOVE_TARGETS.includes(folder)) throw new AppError(400, 'Invalid folder');
-    sets.push(`folder = $${params.push(folder)}`);
+    const current = await pool.query(
+      'SELECT folder FROM notifications WHERE id = $1 AND user_id = $2',
+      [id, userId]
+    );
+    if (!current.rows.length) throw new AppError(404, 'Message not found');
+    // Sent copies stay in Sent when the conversation is archived/restored/moved.
+    if (current.rows[0].folder !== 'sent') {
+      sets.push(`folder = $${params.push(folder)}`);
+    }
   }
   if (isRead !== undefined) {
     if (typeof isRead !== 'boolean') throw new AppError(400, 'isRead must be a boolean');
@@ -269,7 +322,7 @@ async function updateMessage(userId, id, { folder, isRead, isStarred }) {
     if (typeof isStarred !== 'boolean') throw new AppError(400, 'isStarred must be a boolean');
     sets.push(`is_starred = $${params.push(isStarred)}`);
   }
-  if (!sets.length) throw new AppError(400, 'Nothing to update');
+  if (!sets.length) return;
 
   const { rowCount } = await pool.query(
     `UPDATE notifications SET ${sets.join(', ')} WHERE id = $1 AND user_id = $2`,
