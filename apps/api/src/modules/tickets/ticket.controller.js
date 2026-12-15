@@ -124,9 +124,7 @@ async function createTicket(req, res) {
     actorId: req.user.id,
   });
 
-  // Route to an agent automatically when the target group uses round-robin / load-based
-  ticket = await assignmentService.autoAssignTicket(ticket.id);
-
+  // New tickets wait for the admin to review and trigger Auto-assign manually.
   res.status(201).json({ ticket });
 }
 

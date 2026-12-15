@@ -17,13 +17,13 @@ Fixture chuẩn bị group `Hardware` chỉ có 2 agent:
 - Minh Nguyen (`tech1@company.com`): có `last_assigned_at` cũ nhất nhưng đang gần đầy slot `(sắp hết capacity)`.
 - Hoang Thi Mai (`tech4@company.com`): `0` open ticket, rảnh nhất, `last_assigned_at` mới hơn.
 
-Group `Hardware` ban đầu để mode `Manual` để ticket requester gửi lên chưa bị auto-assign ngay khi tạo.
+Group `Hardware` ban đầu để mode `Round-robin`. Ticket requester gửi lên sẽ chưa bị assign cho tới khi admin bấm `Auto-assign`.
 
 Tài khoản, mật khẩu `123456`: requester `user@company.com`, admin `admin@company.com`, agent `tech4@company.com`.
 
 Nếu cần dựng lại nhanh thời gian cho hai agent: Admin → Settings → Demo tools → bấm `Tech1: oldest` và `Tech4: recent`.
 
-Mở sẵn PgAdmin view `last_assignment` và `helpbot_sources`, Mailpit, terminal tại thư mục repo.
+Mở sẵn PgAdmin view `last_assignment`, Mailpit, terminal tại thư mục repo.
 
 Kiểm tra HelpBot đang bật và LLM API key hợp lệ trong Chatbot settings.
 
@@ -63,23 +63,23 @@ Chỉ ticket vừa tạo đang `Pending`, chưa có assignee.
 
 > "Now I'll switch to the admin side to show how the new ticket is picked up and assigned."
 
-Đăng nhập `admin@company.com`, vào `Groups`, mở `Hardware`, sang tab `Assignment`, chọn `Round-robin`, bấm `Save assignment mode`.
+Vào `Groups`, mở `Hardware`, sang tab `Assignment`, chỉ mode đang là `Round-robin`.
 
-> "Each group has its own assignment mode. I'll start with round-robin."
+> "Each group has its own assignment mode. Hardware is using round-robin for the first assignment."
 
 Vào `Tickets`, refresh, tìm ticket `Mouse is not working`.
 
-> "The new ticket is here and still unassigned. Now I'll press Auto-assign."
+> "The new ticket is here and still unassigned."
 
-Bấm `Auto-assign`.
+Mở PgAdmin, refresh view `last_assignment` trước khi bấm để thấy Minh có `last_assigned_at` cũ nhất và còn 1 slot, còn Hoang mới hơn nhưng đang `0/5`.
+
+> "Round-robin picks the eligible agent who has waited the longest, using last assigned time, and skips agents who are full. Minh has the oldest last assigned time and still has one free slot, so round-robin should choose Minh. Hoang is idle, but her last assigned time is newer."
+
+Quay lại `Tickets`, bấm `Auto-assign`.
 
 Ticket được gán cho Minh Nguyen (`tech1@company.com`).
 
-Mở PgAdmin, refresh view `last_assignment` (nên xem trước khi bấm để thấy timestamp cũ của Minh; sau khi bấm thì xem lại ticket/history).
-
-> "Round-robin picks the eligible agent who has waited the longest, using last assigned time, and skips agents who are full. Minh has the oldest last assigned time and still has one free slot, so the ticket goes to Minh."
-
-> "Hoang is idle, but her last assigned time is newer, so round-robin does not choose her yet."
+> "The ticket goes to Minh. After assignment, Minh's last assigned time is updated to now, so in PgAdmin he will look newer than Hoang; that update is expected."
 
 Để so sánh trên cùng ticket, ở dropdown assignee của ticket chọn `Unassigned`, bấm `Apply changes (1)`.
 
@@ -149,22 +149,83 @@ Mở lại ticket, ở phần `HelpBot learning`, tick `Allow HelpBot to use thi
 
 > "Instead of opening another ticket, the requester can ask HelpBot first."
 
+Hỏi thử một câu xã giao, ví dụ `How are you?` hoặc `Who are you?`
+
+> "HelpBot calls an external LLM API, currently DeepSeek. In a real environment with a stronger machine, we could use a local model for better security, but because my laptop is weak so I use the API."
+
 Hỏi một câu ngoài lề, ví dụ `What is the weather tomorrow?`
 
-> "HelpBot does not answer from general knowledge. If the question has no source, it returns a fixed message and asks the user to open a ticket."
+> "HelpBot does not answer from general knowledge. Outside helpdesk topics, it politely says it can only help with helpdesk questions. If a helpdesk issue has no matching source, it says it could not find a solution in the knowledge sources and asks the user to open a ticket."
 
-Qua admin, mở `Knowledge Base` và chỉ các bài published. Có thể mở thêm PgAdmin view `helpbot_sources`.
+Qua admin, mở `Knowledge Base`, mở bài `How to fix a paper jam in the office printer` để thấy QuillJS editor và trạng thái Published.
 
-> "HelpBot only has two sources: published Knowledge Base articles, and resolved tickets that an agent allowed. It does not use the internet or general knowledge. The view lists both sources, including the ticket we just resolved."
+> "This is the Knowledge Base editor, built with QuillJS. An admin can publish or unpublish an article here. Only published articles are available to HelpBot; if an article is unpublished, HelpBot cannot read it as a source."
+
+Mở ticket `Mouse is not working` đã resolved, chỉ phần `HelpBot learning` có tick `Allow HelpBot to use this conversation`.
+
+> "Resolved tickets work the same way: HelpBot can use the public conversation only when the agent explicitly allows it. If the agent does not allow it, HelpBot cannot use that ticket as a source."
 
 Quay lại requester, hỏi câu thuộc Knowledge Base: `The printer says paper jam but I cannot see any paper. What should I do?`
 
-> "This question matches a published article, so the answer follows that article."
+> "This article is published, so HelpBot can use it as a source and the answer follows that article."
 
 Hỏi tiếp câu về ticket vừa resolved: `My mouse cursor does not move. What should I do?`
 
-> "This issue has no matching article, but the resolved ticket is an allowed source, so HelpBot answers from that conversation."
+> "This issue has no matching article, but the resolved ticket was allowed as a source, so HelpBot answers from that conversation."
 
 Chốt:
 
 > "That's the full loop: the requester creates a ticket, the admin assigns it with round-robin or load-based rules, the agent handles it and replies by email, only an admin closes it, and the resolved conversation becomes a source for HelpBot, so the requester can ask HelpBot before creating another ticket."
+
+---
+
+# Q&A chuẩn bị trước
+
+How is this different from commercial helpdesk products?
+
+> "Commercial tools do a lot more than this. My project focuses on two simple things: assigning tickets based on how busy each agent is—manual, round-robin or load-based—and a HelpBot that answers from our Knowledge Base and resolved tickets, not from the internet."
+
+Round-robin and load-based are not new ideas. What is the contribution?
+
+> "The modes themselves aren't new. My project puts them together with capacity checks, audit history and SLA, and adds a HelpBot that answers from our Knowledge Base and approved resolved tickets, not from the internet."
+
+What is the practical value? Why not use email or spreadsheets?
+
+> "Email and spreadsheets don't really show who owns a ticket, when it's due, or what happened before. The helpdesk keeps the owner, deadline, history and conversation in one place, so nothing gets lost."
+
+When would an admin use round-robin, and when load-based?
+
+> "Round-robin is simple and predictable when tickets are similar. Load-based is better when agents already have different workloads, because it picks whoever has fewer open tickets."
+
+How do you evaluate whether the system works?
+
+> "I look at first response time, SLA compliance, how many open tickets each agent has, how often tickets are reassigned, and customer satisfaction after resolution."
+
+
+If two agents receive the same ticket, what happens?
+
+> "One ticket always has one assignee. Once it's assigned, auto-assign skips it. If an admin reassigns it, the new agent replaces the old one, and the change is saved in the ticket history."
+
+How much of the code was written with AI?
+
+> "I used AI as a coding assistant. I set the requirements, tested every flow, and had it fix what failed. The product decisions are mine—for example, the category suggestion uses the existing groups, categories and Knowledge Base articles, and the requester can still choose manually. There are also some QoL touches AI wouldn't think of, like showing each agent's current ticket count in the assign dropdown, and making dashboard tiles clickable shortcuts to the filtered ticket queue."
+
+Does the logic match real-world helpdesk practice?
+
+> "The workflow follows real helpdesk practice: request, assignment, agent handling, resolution, admin closure and feedback. The part I find most practical for real companies is the LLM layer: many companies cannot send internal tickets to an external AI service, so the system can run with a local OpenAI-compatible model. In this demo I use the DeepSeek API because my laptop is not strong enough, but in production the same workflow can stay fully inside the company network, keeping ticket data and the Knowledge Base private."
+
+What are the limitations and future work?
+
+> "Right now every open ticket counts equally, regardless of priority. Future work includes priority-weighted capacity, better SLA handling, real SMTP/IMAP deployment, and evaluating how well HelpBot retrieves the right sources."
+
+What technologies did you use?
+
+> "On the frontend, Vue 3 with Vite, Vue Router, Pinia, Axios, Chart.js and QuillJS. On the backend, Node.js with Express and PostgreSQL, plus JWT for authentication and Nodemailer for email."
+
+Why did you choose these technologies?
+
+> "I chose these technologies because I learned them at school, I'm familiar with them, and they're easy to set up. They're also lightweight and run fine on a normal laptop or a single server, which fits an internal helpdesk."
+
+Why a Web app instead of a Desktop app (Windows Forms)?
+
+> "Because users don't need to install anything—they just open it in a browser. And when the system is updated, I only update it on the server, not on every computer."

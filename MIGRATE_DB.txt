@@ -1,0 +1,89 @@
+HURTDESK - MIGRATE DATABASE SANG MÁY KHÁC
+==========================================
+
+1. Trên máy cũ: tạo file dump (đã có sẵn tại backups\helpdesk_demo.dump)
+------------------------------------------------------------
+Mở PowerShell tại thư mục repo:
+
+& "D:\PostgreSQL\18\bin\pg_dump.exe" -U postgres -Fc -d helpdesk -f "D:\Project\helpdesk\backups\helpdesk_demo.dump"
+
+Copy 2 thứ sang máy mới:
+- backups\helpdesk_demo.dump
+- thư mục apps\api\uploads (nếu cần giữ ảnh/file đính kèm)
+
+
+2. Trên máy mới: tìm đường dẫn PostgreSQL
+------------------------------------------------------------
+Chạy trong PowerShell:
+
+Get-CimInstance Win32_Service -Filter "Name LIKE 'postgresql%'" | Select-Object Name, State, PathName
+
+Xem PathName để biết bin nằm ở đâu, ví dụ:
+- C:\Program Files\PostgreSQL\18\bin
+- D:\PostgreSQL\18\bin
+
+Đặt biến cho gọn (sửa đúng đường dẫn máy mới):
+
+$pg = "C:\Program Files\PostgreSQL\18\bin"
+
+
+3. Nếu máy mới lỡ tạo sẵn database helpdesk: xóa rồi tạo lại rỗng
+------------------------------------------------------------
+Tắt API/app trước nếu đang chạy, rồi chạy:
+
+& "$pg\psql.exe" -U postgres -d postgres -c "DROP DATABASE helpdesk WITH (FORCE);"
+& "$pg\psql.exe" -U postgres -d postgres -c "CREATE DATABASE helpdesk WITH ENCODING 'UTF8' TEMPLATE template0;"
+
+Nếu PostgreSQL cũ không hỗ trợ WITH (FORCE), dùng 2 lệnh:
+
+& "$pg\psql.exe" -U postgres -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'helpdesk' AND pid <> pg_backend_pid();"
+& "$pg\psql.exe" -U postgres -d postgres -c "DROP DATABASE helpdesk;"
+& "$pg\psql.exe" -U postgres -d postgres -c "CREATE DATABASE helpdesk WITH ENCODING 'UTF8' TEMPLATE template0;"
+
+
+4. Restore database
+------------------------------------------------------------
+Sửa đường dẫn file dump cho đúng:
+
+& "$pg\pg_restore.exe" -U postgres -d helpdesk --no-owner --no-privileges "D:\path\to\helpdesk_demo.dump"
+
+
+5. Cài app trên máy mới
+------------------------------------------------------------
+Copy source code (hoặc git clone) sang máy mới, rồi:
+
+cd apps\api
+npm install
+copy .env.example .env
+
+Mở apps\api\.env và sửa cho đúng PostgreSQL máy mới:
+
+PORT=3000
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=<mật khẩu postgres máy mới>
+DB_NAME=helpdesk
+JWT_SECRET=<chuỗi bí mật>
+
+cd ..\web
+npm install
+
+Chạy API:
+
+cd ..\api
+npm run dev
+
+Chạy web (terminal khác):
+
+cd ..\web
+npm run dev
+
+Mở http://localhost:5173
+
+
+6. Lưu ý
+------------------------------------------------------------
+- Nếu dùng ảnh trong ticket (upload), copy thư mục apps\api\uploads vào đúng chỗ.
+- File dump có thể chứa LLM API key trong bảng settings: không commit, không gửi công khai.
+- Nên dùng cùng major version PostgreSQL với máy cũ (máy cũ dùng PostgreSQL 18).

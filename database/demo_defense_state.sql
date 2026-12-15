@@ -6,14 +6,14 @@
 --   Minh Nguyen (tech1@company.com): oldest last_assigned_at and one free slot
 --   Hoang Thi Mai (tech4@company.com): zero open tickets, newer last_assigned_at
 --
--- Group mode starts as manual so a new requester ticket stays unassigned until
--- the admin switches it to round-robin and clicks Auto-assign.
+-- Group mode starts as round-robin. New tickets stay unassigned until the admin
+-- clicks Auto-assign; the demo then unassigns and switches the group to load-based.
 
 BEGIN;
 
 -- 1. Remove previous workflow test tickets and old Test-group demo tickets.
 DELETE FROM tickets
-WHERE subject ILIKE 'Mouse is not working%'
+WHERE subject ILIKE '%mouse is not working%'
    OR subject ILIKE 'Example %'
    OR subject ILIKE 'Overdue demo %';
 
@@ -27,9 +27,9 @@ FROM groups g
 JOIN users u ON lower(u.email) IN ('tech1@company.com', 'tech4@company.com')
 WHERE lower(g.name) = 'hardware';
 
--- 3. Hardware starts in manual mode for ticket creation.
+-- 3. Hardware starts in round-robin mode for the first Auto-assign.
 UPDATE groups
-SET assignment_mode = 'manual'
+SET assignment_mode = 'round_robin'
 WHERE lower(name) = 'hardware';
 
 -- 4. Agent A (Minh Nguyen): near capacity, oldest last assigned time.
@@ -41,7 +41,7 @@ SET max_open_tickets = (
         AND t.status IN ('pending', 'in_progress')
     ),
     last_assigned_at = now() - interval '3 days',
-    title = 'Tech1 - oldest last assigned (near capacity)'
+    title = 'Tech1'
 WHERE lower(u.email) = 'tech1@company.com';
 
 -- 5. Agent B (Hoang Thi Mai): no open tickets, newer last assigned time.
@@ -55,7 +55,7 @@ WHERE assigned_to = (SELECT id FROM users WHERE lower(email) = 'tech4@company.co
 UPDATE users
 SET max_open_tickets = 5,
     last_assigned_at = now() - interval '1 hour',
-    title = 'Tech4 - idle (0 open tickets)'
+    title = 'Tech4'
 WHERE lower(email) = 'tech4@company.com';
 
 COMMIT;

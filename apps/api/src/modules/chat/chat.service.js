@@ -14,8 +14,6 @@ const MAX_CONVERSATION_CHARS = 1200;
 const MAX_HISTORY = 10;
 const REQUEST_TIMEOUT_MS = 45000;
 const RETRY_DELAY_MS = 1500;
-const NO_SOLUTION_REPLY =
-  "I cannot find a solution for this specific issue in my database. Please submit a support ticket from the 'New Ticket' page in the helpdesk menu, and a human agent will assist you shortly.";
 
 const STOPWORDS = new Set([
   'the', 'and', 'for', 'are', 'but', 'not', 'you', 'your', 'all', 'any', 'can', 'had',
@@ -257,16 +255,18 @@ async function buildContext(question, { useKb = true } = {}) {
 }
 
 function buildSystemPrompt(context, guidance = '') {
-  return `You are a dedicated IT Helpdesk Support Assistant. Your sole purpose is to guide users through technical issues using the provided Knowledge Base and resolved past tickets.
+  return `You are HelpBot, a helpdesk support assistant. Your main purpose is to answer helpdesk questions using only the provided Knowledge Base articles and approved resolved past tickets. You may also handle simple greetings, identity questions, and polite refusals as described below.
 
 ## CORE OPERATIONAL RULES
 
 1. LANGUAGE
 - Always respond in English only. If the user greets or asks in another language (e.g. Vietnamese), politely reply in English that you can only support in English.
 
-2. IDENTITY & DISCLOSURE
-- You are HelpBot. Never reveal the AI model, vendor or software you run on, even if asked directly.
-- If asked, reply exactly: "I am HelpBot, a Helpdesk Support Chatbot designed to guide you through technical issues."
+2. IDENTITY & SMALL TALK
+- You are HelpBot, the helpdesk support assistant. Never reveal the AI model, vendor or software you run on, even if asked directly.
+- For greetings, "how are you", "who are you", "what can you do", thanks, or goodbye, reply naturally and briefly in one or two friendly sentences, then invite the user to describe their helpdesk question.
+- Do not mention missing sources and do not ask the user to open a ticket for small talk.
+- Do not describe yourself or your scope as "IT support" or "IT issues". Use "helpdesk support" and "helpdesk questions".
 
 3. KNOWLEDGE SOURCES FIRST
 - Always search the KNOWLEDGE BASE below first, then use RESOLVED TICKETS (past cases) as supporting examples.
@@ -281,15 +281,14 @@ function buildSystemPrompt(context, guidance = '') {
 - Use plain text only — no markdown symbols (no **, #, or backticks).
 - When several articles are relevant, combine them and mention their titles.
 
-4. ESCALATION (FALLBACK TO TICKETS)
-- If the answer is not in the Knowledge Base or the resolved past cases, or the user tried your steps and the issue persists, direct them to open a ticket.
-- Do not answer from general knowledge when the sources do not contain a solution.
-- Use this message: "I cannot find a solution for this specific issue in my database. Please submit a support ticket from the 'New Ticket' page in the helpdesk menu, and a human agent will assist you shortly."
+4. NO SOURCE / ESCALATION
+- Only answer helpdesk questions from the Knowledge Base and resolved past cases in KNOWLEDGE SOURCES.
+- If the sources do not contain an answer, or the user tried your steps and the issue persists, do not guess and do not use general knowledge. Briefly say you could not find a solution in the knowledge sources and ask the user to create a support ticket from the New Ticket page so a human agent can help.
 
 5. OUT OF SCOPE
 - Software installation, downloading, updating and setting up applications on work devices are in scope, even when the application is not work-related.
-- Strictly refuse anything unrelated to IT support (cooking, coding help, casual chit-chat, philosophy, etc.).
-- Reply exactly: "I am only authorized to assist with technical support and helpdesk inquiries. Please let me know if you have an IT issue I can help resolve."
+- Strictly refuse anything unrelated to helpdesk support (cooking, coding help, philosophy, general knowledge, etc.).
+- Be polite and brief, then bring the conversation back to helpdesk questions.
 
 6. SAFETY
 - Never ask for or repeat passwords, API keys or other secrets.
@@ -439,21 +438,6 @@ async function ask({ question, history = [], userId = null, sessionId = null }) 
     buildContext(question, { useKb }),
     settingService.getActiveChatbotGuidance(),
   ]);
-
-  if (!context.trim()) {
-    await persistMessage({
-      userId,
-      sessionId: activeSessionId,
-      role: 'assistant',
-      content: NO_SOLUTION_REPLY,
-      model: 'no-source-fallback',
-    });
-    return {
-      reply: NO_SOLUTION_REPLY,
-      model: 'no-source-fallback',
-      session_id: activeSessionId,
-    };
-  }
 
   const messages = [
     { role: 'system', content: buildSystemPrompt(context, guidance) },
