@@ -1,13 +1,12 @@
 HURTDESK - MIGRATE DATABASE SANG MÁY KHÁC
 ==========================================
 
-1. Trên máy cũ: tạo file dump (đã có sẵn tại backups\helpdesk_demo.dump)
+1. Trên máy cũ: file dump đã có sẵn
 ------------------------------------------------------------
-Mở PowerShell tại thư mục repo:
+Không cần dump lại. File đã có tại:
+D:\Project\helpdesk\backups\helpdesk_demo.dump
 
-& "D:\PostgreSQL\18\bin\pg_dump.exe" -U postgres -Fc -d helpdesk -f "D:\Project\helpdesk\backups\helpdesk_demo.dump"
-
-Copy 2 thứ sang máy mới:
+Chỉ cần copy sang máy mới:
 - backups\helpdesk_demo.dump
 - thư mục apps\api\uploads (nếu cần giữ ảnh/file đính kèm)
 
