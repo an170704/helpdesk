@@ -179,6 +179,38 @@ Chốt:
 
 ---
 
+## 6. Flow overdue cho ticket đã assign — tùy chọn
+
+Phần này dùng để demo riêng khi một ticket đã được assign cho agent và bị quá hạn. Có thể chạy sau flow chính hoặc dùng một ticket khác đang ở trạng thái Pending hoặc In progress.
+
+Đảm bảo API và Mailpit đang chạy. Ticket phải đang được assign cho một agent và chưa resolved hoặc closed.
+
+Chạy CLI nhắc sắp đến hạn cho ticket:
+
+```powershell
+node tools/demo-sla.js due-soon <ticket-id>
+```
+
+> "The ticket is now due in five minutes. The system sends a due-soon reminder to the assigned agent and the admins."
+
+Mở Inbox của agent và admin, đồng thời mở Mailpit để thấy notification và email due-soon. Ticket vẫn giữ nguyên agent và trạng thái.
+
+Sau đó chạy CLI overdue cho cùng ticket:
+
+```powershell
+node tools/demo-sla.js overdue <ticket-id>
+```
+
+> "Now the deadline has passed. The ticket becomes overdue, the event is written to history, and the admins are notified. If another agent in the same group still has free capacity, the ticket is reassigned automatically to the least busy eligible agent. If no one can take it, the ticket stays with the current agent and is escalated."
+
+Mở lại ticket để thấy dòng history auto-reassigned, mở Inbox của agent cũ, agent mới và admin để thấy thông báo, rồi kiểm tra Mailpit cho email tương ứng.
+
+Nếu group đang ở mode Manual hoặc mọi agent khác trong group đều đã đầy capacity, hệ thống không auto-reassign mà giữ nguyên assignee và chỉ escalate cho admin.
+
+CLI due-soon chỉ gửi nhắc một lần cho mỗi ticket. Muốn chạy lại từ đầu thì chạy lại fixture `database/demo_defense_state.sql` hoặc dùng một ticket khác đã được assign.
+
+---
+
 # Q&A chuẩn bị trước
 
 How is this different from commercial helpdesk products?

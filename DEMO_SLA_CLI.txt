@@ -1,0 +1,40 @@
+HurtDesk - CLI demo due-soon và overdue cho ticket đã assign
+
+Chạy tại thư mục repo: D:\Project\helpdesk
+
+Điều kiện:
+- Ticket phải đã được assign cho một agent và đang ở trạng thái Pending hoặc In progress.
+- Nên bật API (port 3000) và Mailpit (UI 8025, SMTP 1025) để xem thông báo, email và cập nhật trên giao diện.
+- Thay <ticket-id> bằng ID thật của ticket.
+
+1. Nhắc sắp đến hạn (due-soon)
+
+node tools/demo-sla.js due-soon <ticket-id>
+
+Tác dụng:
+- Đặt due_at của ticket thành now + 5 phút.
+- Gửi thông báo và email due_soon cho agent đang được assign và admin.
+- Ticket vẫn giữ nguyên assignee và status.
+- Mỗi ticket chỉ gửi due-soon một lần.
+
+2. Quá hạn (overdue)
+
+node tools/demo-sla.js overdue <ticket-id>
+
+Tác dụng:
+- Đặt due_at của ticket thành now - 1 phút.
+- Chạy escalate overdue ngay lập tức: ghi history, gửi thông báo overdue cho admin và agent liên quan.
+- Nếu group đang ở mode round-robin hoặc load-based và còn agent khác trong group còn capacity:
+  hệ thống tự động reassign ticket cho agent đó (ít ticket mở nhất, last_assigned_at cũ nhất), ghi history
+  "auto-reassigned ... after SLA overdue", gửi thông báo cho agent cũ, agent mới và admin.
+- Nếu group đang ở mode manual hoặc không còn agent nào khác còn capacity:
+  ticket giữ nguyên assignee và chỉ escalate cho admin.
+
+Ví dụ với ticket ID 12:
+
+node tools/demo-sla.js due-soon 12
+node tools/demo-sla.js overdue 12
+
+Chạy lại từ đầu:
+- Chạy lại fixture database/demo_defense_state.sql, hoặc dùng một ticket khác đã được assign.
+- Lưu ý: lệnh overdue gọi escalate cho tất cả ticket đang overdue trong DB, nên tránh để ticket khác bị overdue khi demo.
