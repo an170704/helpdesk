@@ -6,9 +6,9 @@ const notificationService = require('../notifications/notification.service');
 const TEST_GROUP_NAME = 'Test';
 const TEST_TICKET_COUNT = 12;
 
-// The order is intentional: T4 is the oldest, then T1, T2, T3, T5, T6.
-// This helper only resets last_assigned_at; capacity and assignment mode are
-// left as configured by the demo setup.
+
+
+
 const AUTO_ASSIGN_AGENTS = [
   { email: 't1@company.com', age: '5 hours' },
   { email: 't2@company.com', age: '4 hours' },
@@ -144,9 +144,9 @@ async function deactivateTestData() {
   return getDemoStatus();
 }
 
-// Resets only last_assigned_at for the Test agents, so the rotation starts
-// from T4 oldest -> T1 -> T2 -> T3 -> T5 -> T6. It does not change capacity,
-// assignment mode, or any ticket assignment.
+
+
+
 async function resetAgentLastAssigned() {
   const client = await pool.connect();
   let updated = 0;
@@ -175,9 +175,9 @@ async function resetAgentLastAssigned() {
   return { updated };
 }
 
-// Creates a few overdue (but NOT yet escalated) tickets so the admin can then
-// demonstrate the "Escalate overdue" action manually. Re-runnable: previous
-// demo tickets are removed first.
+
+
+
 async function createOverdueDemoTickets(adminId) {
   const client = await pool.connect();
   let created = 0;
@@ -242,8 +242,8 @@ async function createOverdueDemoTickets(adminId) {
     client.release();
   }
 
-  // The real scheduler notifies admins when a ticket becomes overdue. For the
-  // demo, send that notification immediately after the tickets are committed.
+
+
   for (const ticket of createdTickets) {
     try {
       await notificationService.notifyAdmins(null, {

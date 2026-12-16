@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { getUnreadCount } from '../api/notifications'
 
-// Shared unread badge for the sidebar; InboxView keeps it in sync after reads
+
 export const useInboxStore = defineStore('inbox', () => {
   const unread = ref(0)
 
@@ -10,7 +10,7 @@ export const useInboxStore = defineStore('inbox', () => {
     try {
       unread.value = await getUnreadCount()
     } catch {
-      // keep the previous badge on transient failures
+
     }
   }
 

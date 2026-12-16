@@ -28,6 +28,10 @@ export function escalateOverdueTickets() {
   return api.post('/tickets/escalate-overdue').then((res) => res.data)
 }
 
+export function requestReopen(id) {
+  return api.post(`/tickets/${id}/reopen-request`).then((res) => res.data.ticket)
+}
+
 export function reopenTicket(id) {
   return api.post(`/tickets/${id}/reopen`).then((res) => res.data.ticket)
 }
@@ -48,6 +52,12 @@ export function assignTicket(id, payload) {
 
 export function autoAssignTicket(id) {
   return api.post(`/tickets/${id}/auto-assign`).then((res) => res.data.ticket)
+}
+
+export function previewAutoAssign(ticketIds) {
+  return api
+    .post('/tickets/auto-assign-preview', { ticket_ids: ticketIds })
+    .then((res) => res.data.proposals)
 }
 
 export function deleteTicket(id) {

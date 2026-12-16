@@ -42,7 +42,7 @@ async function createTicket(req, res) {
     throw new AppError(400, 'Invalid priority');
   }
 
-  // Admins may create tickets on behalf of another member
+
   let createdBy = req.user.id;
   if (req.body.created_by != null) {
     if (req.user.role !== 'admin') {
@@ -124,7 +124,7 @@ async function createTicket(req, res) {
     actorId: req.user.id,
   });
 
-  // New tickets wait for the admin to review and trigger Auto-assign manually.
+
   res.status(201).json({ ticket });
 }
 
@@ -193,6 +193,19 @@ async function updateStatus(req, res) {
 async function escalateOverdue(req, res) {
   const tickets = await ticketService.escalateOverdueTickets({ actorId: req.user.id });
   res.json({ escalated: tickets.length, tickets });
+}
+
+async function requestReopen(req, res) {
+  const { id } = req.params;
+  validateId(id);
+
+  const ticket = await ticketService.requestReopen({
+    ticketId: id,
+    actorId: req.user.id,
+    actorRole: req.user.role,
+  });
+
+  res.json({ ticket });
 }
 
 async function reopenTicket(req, res) {
@@ -303,7 +316,7 @@ async function assignTicket(req, res) {
     groupId,
   });
 
-  // Moving a ticket into an auto-routing group assigns an agent right away
+
   if (hasGroupId && !hasAssignedTo && ticket.group_id && !ticket.assigned_to) {
     ticket = await assignmentService.autoAssignTicket(id, { actorId: req.user.id });
   }
@@ -317,6 +330,24 @@ async function autoAssignTicket(req, res) {
 
   const ticket = await assignmentService.autoAssignTicket(id, { actorId: req.user.id });
   res.json({ ticket });
+}
+
+async function previewAutoAssign(req, res) {
+  const raw = req.body && req.body.ticket_ids;
+  let ticketIds = null;
+
+  if (raw !== undefined) {
+    if (!Array.isArray(raw)) {
+      throw new AppError(400, 'ticket_ids must be an array');
+    }
+    ticketIds = raw.map((value) => Number(value));
+    if (ticketIds.some((value) => !Number.isInteger(value) || value <= 0)) {
+      throw new AppError(400, 'Invalid ticket id');
+    }
+  }
+
+  const proposals = await assignmentService.previewAutoAssign({ ticketIds });
+  res.json({ proposals });
 }
 
 async function deleteTicket(req, res) {
@@ -344,12 +375,14 @@ module.exports = {
   getTicket,
   updateStatus,
   escalateOverdue,
+  requestReopen,
   reopenTicket,
   saveResolution,
   updatePriority,
   updateCategory,
   assignTicket,
   autoAssignTicket,
+  previewAutoAssign,
   deleteTicket,
   listHistory,
 };

@@ -52,7 +52,7 @@ function htmlToText(html) {
     .replace(/&#39;/gi, "'");
 }
 
-// Keep only the new part of a reply: drop quoted lines and "On ... wrote:" blocks
+
 function stripQuotedReply(text) {
   const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
   const kept = [];
@@ -68,13 +68,13 @@ function stripQuotedReply(text) {
 }
 
 async function findTicketId(message) {
-  // 1. Dedicated reply address: reply+<ticketId>@hurtdesk.local
+
   for (const address of recipientAddresses(message)) {
     const match = normalizeAddress(address).match(REPLY_ADDRESS_RE);
     if (match) return Number(match[1]);
   }
 
-  // 2. In-Reply-To points at one of our outbound Message-IDs (when headers are exposed)
+
   const inReplyTo = normalizeMessageId(headerValue(message.Headers, 'In-Reply-To'));
   if (inReplyTo) {
     const { rows } = await pool.query(
@@ -85,8 +85,8 @@ async function findTicketId(message) {
     if (rows.length) return rows[0].ticket_id;
   }
 
-  // 3. Fallback: subject still carries the ticket label (Mailpit hides raw headers,
-  //    but replies keep the "Re: [HurtDesk] Ticket #<id>: ..." subject)
+
+
   const subjectMatch = String(message.Subject || '').match(SUBJECT_TICKET_RE);
   if (subjectMatch) return Number(subjectMatch[1]);
 
@@ -110,7 +110,7 @@ async function isSystemMessage(message, config) {
   return false;
 }
 
-// Mirrors the public-comment notification rules from the comment controller
+
 async function notifyReplyParticipants(ticket, authorId) {
   const recipients = new Set(
     [ticket.created_by, ticket.assigned_to].filter((id) => id && id !== authorId)
@@ -133,7 +133,7 @@ async function notifyReplyParticipants(ticket, authorId) {
   });
 }
 
-// Returns { status, reason?, ticketId?, commentId?, body? }
+
 async function handleInboundMessage(message, config) {
   if (await isSystemMessage(message, config)) {
     return { status: 'ignored', reason: 'System or outbound message' };
@@ -265,7 +265,7 @@ async function processInbound(limit = 50) {
         message.Date ? new Date(message.Date) : new Date(),
       ]
     );
-    if (!rows.length) continue; // processed concurrently
+    if (!rows.length) continue; 
 
     if (result.status === 'processed') processed += 1;
     else if (result.status === 'rejected') rejected += 1;

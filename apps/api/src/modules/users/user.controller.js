@@ -119,7 +119,7 @@ async function updateMe(req, res) {
   }
   validateContactFields(body);
 
-  // Only self-service fields are allowed here (role/email/active/capacity are admin-only)
+
   const changes = {};
   if (body.full_name !== undefined) changes.full_name = body.full_name;
   if (body.phone !== undefined) changes.phone = body.phone;
@@ -196,14 +196,15 @@ async function getUserOverview(req, res) {
     throw new AppError(404, 'User not found');
   }
 
-  const [stats, groups, recentCreated, recentAssigned] = await Promise.all([
+  const [stats, groups, recentCreated, recentAssigned, missedDeadlines] = await Promise.all([
     userService.getTicketStats(id),
     userService.findGroupsForUser(id),
     ticketService.findRecent({ createdBy: id }),
     ticketService.findRecent({ assignedTo: id }),
+    ticketService.findMissedDeadlinesByAgent(id),
   ]);
 
-  res.json({ user, stats, groups, recentCreated, recentAssigned });
+  res.json({ user, stats, groups, recentCreated, recentAssigned, missedDeadlines });
 }
 
 async function listTechnicians(req, res) {

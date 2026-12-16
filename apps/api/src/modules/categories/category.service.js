@@ -74,7 +74,7 @@ async function remove(id) {
     );
   }
 
-  // Subcategories stay: they become flat categories of the same group
+
   await pool.query('UPDATE categories SET parent_id = NULL WHERE parent_id = $1', [id]);
 
   const { rowCount } = await pool.query('DELETE FROM categories WHERE id = $1', [id]);

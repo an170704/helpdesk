@@ -58,7 +58,7 @@ async function resolveGroup(groupId) {
   return found.id;
 }
 
-// A category implies its group; a bare group is allowed (group-level classification)
+
 async function resolveClassification(body) {
   const category = await resolveCategory(body.category_id);
   if (category) {

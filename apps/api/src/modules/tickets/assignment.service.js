@@ -17,8 +17,8 @@ async function getDefaultCapacity() {
   return raw != null && /^\d+$/.test(raw) ? Number(raw) : FALLBACK_CAPACITY;
 }
 
-// Selects the best agent in a group using round-robin or load-based routing.
-// Agents at their open-ticket capacity are skipped (capacity 0 = never assign).
+
+
 async function pickAgentForGroup(groupId) {
   const groupResult = await pool.query(
     'SELECT id, assignment_mode FROM groups WHERE id = $1',
@@ -65,8 +65,8 @@ async function pickAgentForGroup(groupId) {
   return candidates[0];
 }
 
-// Routes an unassigned ticket to an agent in its group (manual groups are skipped).
-// If the ticket has no group yet, the group is derived from its category.
+
+
 async function autoAssignTicket(ticketId, { actorId = null } = {}) {
   const ticket = await ticketService.findById(ticketId);
   if (!ticket) {
@@ -77,7 +77,7 @@ async function autoAssignTicket(ticketId, { actorId = null } = {}) {
     return ticket;
   }
 
-  // Overdue tickets are escalated manually, not auto-assigned
+
   if (ticket.due_at && new Date(ticket.due_at).getTime() < Date.now()) {
     return ticket;
   }
@@ -91,7 +91,7 @@ async function autoAssignTicket(ticketId, { actorId = null } = {}) {
     groupId = category.rows[0] ? category.rows[0].group_id : null;
   }
 
-  // Unclassified tickets fall back to the General (catch-all) team
+
   if (!groupId) {
     const fallback = await pool.query(
       "SELECT id FROM groups WHERE lower(name) = 'general' LIMIT 1"
@@ -134,4 +134,109 @@ async function autoAssignTicket(ticketId, { actorId = null } = {}) {
   return ticketService.findById(ticket.id);
 }
 
-module.exports = { pickAgentForGroup, autoAssignTicket };
+async function previewAutoAssign({ ticketIds = null } = {}) {
+  const defaultCapacity = await getDefaultCapacity();
+  const groupRows = (
+    await pool.query('SELECT id, name, assignment_mode FROM groups')
+  ).rows;
+  const groupById = new Map(groupRows.map((group) => [group.id, group]));
+  const general = groupRows.find((group) => group.name.toLowerCase() === 'general');
+  const membersByGroup = new Map();
+
+  async function getGroupMembers(groupId) {
+    if (!membersByGroup.has(groupId)) {
+      const { rows } = await pool.query(
+        `SELECT u.id, u.full_name, u.max_open_tickets, u.last_assigned_at,
+                (SELECT count(*)::int
+                 FROM tickets t
+                 WHERE t.assigned_to = u.id AND t.status IN ('pending', 'in_progress')) AS open_tickets
+         FROM group_members gm
+         JOIN users u ON u.id = gm.user_id
+         WHERE gm.group_id = $1 AND u.role = 'technician' AND u.is_active = TRUE
+         ORDER BY u.id`,
+        [groupId]
+      );
+      membersByGroup.set(
+        groupId,
+        rows.map((row) => ({
+          ...row,
+          capacity: row.max_open_tickets == null ? defaultCapacity : row.max_open_tickets,
+        }))
+      );
+    }
+    return membersByGroup.get(groupId);
+  }
+
+  let tickets;
+  if (Array.isArray(ticketIds)) {
+    const ids = [...new Set(ticketIds.map(Number).filter(Number.isInteger))];
+    if (!ids.length) return [];
+    const { rows } = await pool.query(
+      `SELECT id, status, assigned_to, group_id, category_id, due_at
+       FROM tickets
+       WHERE id = ANY($1::int[])`,
+      [ids]
+    );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    tickets = ids.map((id) => byId.get(id)).filter(Boolean);
+  } else {
+    const { rows } = await pool.query(
+      `SELECT id, status, assigned_to, group_id, category_id, due_at
+       FROM tickets
+       WHERE assigned_to IS NULL AND status IN ('pending', 'in_progress')
+       ORDER BY created_at DESC, id DESC`
+    );
+    tickets = rows;
+  }
+
+  const now = Date.now();
+  const proposals = [];
+  let sequence = 0;
+
+  for (const ticket of tickets) {
+    if (ticket.assigned_to) continue;
+    if (!['pending', 'in_progress'].includes(ticket.status)) continue;
+    if (ticket.due_at && new Date(ticket.due_at).getTime() < now) continue;
+
+    let groupId = ticket.group_id;
+    if (!groupId && ticket.category_id) {
+      const { rows } = await pool.query(
+        'SELECT group_id FROM categories WHERE id = $1',
+        [ticket.category_id]
+      );
+      groupId = rows[0] ? rows[0].group_id : null;
+    }
+    if (!groupId && general) groupId = general.id;
+    if (!groupId) continue;
+
+    const group = groupById.get(groupId);
+    if (!group || group.assignment_mode === 'manual') continue;
+
+    const members = await getGroupMembers(groupId);
+    const candidates = members.filter((member) => member.open_tickets < member.capacity);
+    if (!candidates.length) continue;
+
+    candidates.sort((a, b) => {
+      if (group.assignment_mode === 'load_based' && a.open_tickets !== b.open_tickets) {
+        return a.open_tickets - b.open_tickets;
+      }
+      return compareByLastAssignment(a, b);
+    });
+
+    const agent = candidates[0];
+    sequence += 1;
+    proposals.push({
+      ticket_id: ticket.id,
+      assigned_to: agent.id,
+      group_id: ticket.group_id == null ? groupId : undefined,
+      agent_name: agent.full_name,
+      group_name: group.name,
+    });
+    agent.open_tickets += 1;
+    agent.last_assigned_at = new Date(now + sequence).toISOString();
+  }
+
+  return proposals;
+}
+
+module.exports = { pickAgentForGroup, autoAssignTicket, previewAutoAssign };

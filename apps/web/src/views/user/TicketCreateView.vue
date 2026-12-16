@@ -23,7 +23,6 @@ const loading = ref(false)
 const result = ref(null)
 const recentTickets = ref([])
 
-// AI category recommendation: never auto-applied, shown faded until accepted.
 const MIN_SUGGEST_CHARS = 10
 const suggestion = ref(null)
 const suggestLoading = ref(false)
@@ -93,7 +92,7 @@ async function runSuggest(plain) {
       ) {
         suggestError.value = 'AI suggestion unavailable right now — pick a category manually.'
       } else if (!data.unavailable) {
-        // The AI ran but nothing in the catalog fits (e.g. not an IT issue).
+
         suggestNote.value = 'AI could not match a category for this description — choose one manually.'
       }
     }
@@ -119,8 +118,6 @@ function dismissSuggestion() {
 }
 
 onBeforeUnmount(stopSuggest)
-
-
 
 function onFilesChange(event) {
   files.value = Array.from(event.target.files)

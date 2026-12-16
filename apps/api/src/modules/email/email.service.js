@@ -47,14 +47,14 @@ function buildEmail({ ticket, message }) {
       </div>
       <div style="padding:22px">
         <h2 style="margin:0 0 8px;font-size:18px">${ticket ? `Update on ${escapeHtml(ticketLabel)}` : 'HurtDesk notification'}</h2>
-        ${ticket ? `<p style="margin:0 0 12px;color:#7a7592">${safeTicket}</p>` : ''}
-        <p style="margin:0 0 18px;line-height:1.55">${safeMessage}</p>
+        ${ticket ? `<p style="margin:0 0 12px;color:#7a7592">${safeTicket}</p>` : ''}
+        <p style="margin:0 0 18px;line-height:1.55">${safeMessage}</p>
         ${link ? `<p style="margin:0 0 18px"><a href="${link}" style="background:#2563eb;color:#fff;text-decoration:none;padding:10px 16px;border-radius:9px;display:inline-block">Open ticket</a></p>` : ''}
-        <p style="margin:18px 0 0;color:#7a7592;font-size:12px">${ticket ? 'Reply to this email to add a comment to the ticket.<br/>' : ''}This is an automated message from HurtDesk.</p>
-      </div>
-    </div>
-  </body>
-</html>`;
+        <p style="margin:18px 0 0;color:#7a7592;font-size:12px">${ticket ? 'Reply to this email to add a comment to the ticket.<br/>' : ''}This is an automated message from HurtDesk.</p>
+      </div>
+    </div>
+  </body>
+</html>`;
 
   const text = `${ticketLabel}\n\n${message}${link ? `\n\nOpen ticket: ${link}` : ''}${ticket ? '\n\nReply to this email to add a comment to the ticket.' : ''}\n\n— HurtDesk`;
 

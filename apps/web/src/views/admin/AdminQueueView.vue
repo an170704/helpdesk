@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getTickets, updateStatus, updatePriority, updateCategory, assignTicket, autoAssignTicket, escalateOverdueTickets, deleteTicket } from '../../api/tickets'
+import { getTickets, updateStatus, updatePriority, updateCategory, assignTicket, previewAutoAssign, escalateOverdueTickets, deleteTicket } from '../../api/tickets'
 import { getTechnicians } from '../../api/users'
 import { getGroups } from '../../api/groups'
 import { getCategories } from '../../api/categories'
@@ -13,6 +13,7 @@ import { membersOfGroup, groupsOfTechnician, byFullName } from '../../utils/grou
 import CategoryBadge from '../../components/CategoryBadge.vue'
 import Pagination from '../../components/Pagination.vue'
 import DropdownSelect from '../../components/DropdownSelect.vue'
+import ModalDialog from '../../components/ModalDialog.vue'
 import { useInboxStore } from '../../stores/inbox'
 
 const router = useRouter()
@@ -140,18 +141,27 @@ function toggleAll(checked) {
   }
 }
 
-async function deleteSelected() {
+function deleteSelected() {
   if (!selected.value.length) return
-  if (!window.confirm(`Delete ${selected.value.length} selected ticket(s)? This cannot be undone.`)) return
+  deleteModalOpen.value = true
+}
+
+async function confirmDeleteSelected() {
+  if (!selected.value.length) return
+  deleting.value = true
 
   try {
     await Promise.all(selected.value.map((id) => deleteTicket(id)))
     showNotice(`Deleted ${selected.value.length} ticket(s)`)
     selected.value = []
+    deleteModalOpen.value = false
     await load()
   } catch (err) {
     showNotice(err.response?.data?.message || 'Could not delete tickets', 'error')
+    deleteModalOpen.value = false
     await load()
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -166,7 +176,7 @@ watch(page, () => {
   pending.value = {}
 })
 
-// Keep the URL in sync so going back from a ticket restores the same page and filters
+
 watch([statusFilter, priorityFilter, sortOrder, searchQuery, page, pageSize, unassignedOnly, overdueOnly, dueToday], () => {
   router.replace({
     query: {
@@ -280,8 +290,11 @@ const SORT_OPTIONS = [
   { value: 'overdue', label: 'Overdue' },
 ]
 
-// Pending inline edits: { [ticketId]: { status?, priority?, assigned_to?, group_id? } }
+
 const pending = ref({})
+const autoAssignOrder = ref([])
+const deleteModalOpen = ref(false)
+const deleting = ref(false)
 const applying = ref(false)
 const autoAssigning = ref(false)
 const escalating = ref(false)
@@ -325,21 +338,36 @@ async function runAutoAssign() {
   if (!targets.length) return
 
   autoAssigning.value = true
-  let assigned = 0
   try {
-    for (const ticket of targets) {
-      const updated = await autoAssignTicket(ticket.id)
-      if (updated.assigned_to) assigned += 1
+    const proposals = await previewAutoAssign(targets.map((ticket) => ticket.id))
+    if (!proposals.length) {
+      showNotice(
+        'No ticket was assigned — only non-overdue tickets are auto-assigned; check the group mode and agent capacity',
+        'error'
+      )
+      return
     }
 
+    const next = { ...pending.value }
+    const order = []
+    for (const proposal of proposals) {
+      const ticket = tickets.value.find((item) => item.id === proposal.ticket_id)
+      if (!ticket) continue
+      const changes = { ...(next[proposal.ticket_id] || {}) }
+      changes.assigned_to = String(proposal.assigned_to)
+      if (proposal.group_id !== undefined) {
+        changes.group_id = String(proposal.group_id)
+      }
+      next[proposal.ticket_id] = changes
+      order.push(proposal.ticket_id)
+    }
+
+    pending.value = next
+    autoAssignOrder.value = order
     showNotice(
-      assigned
-        ? `Auto-assigned ${assigned} of ${targets.length} ticket(s)`
-        : 'No ticket was assigned — only non-overdue tickets are auto-assigned; check the group mode and agent capacity',
-      assigned ? 'ok' : 'error'
+      `Prepared ${order.length} assignment(s) — review and press Apply changes`,
+      'ok'
     )
-    await load()
-    await loadOptions()
   } catch (err) {
     showNotice(err.response?.data?.message || 'Auto-assign failed', 'error')
   } finally {
@@ -386,6 +414,7 @@ function setPending(ticket, field, value) {
 
 function discardPending() {
   pending.value = {}
+  autoAssignOrder.value = []
   showNotice('Changes discarded')
 }
 
@@ -509,6 +538,15 @@ async function applyPending() {
   const entries = Object.entries(pending.value)
   if (!entries.length) return
 
+  if (autoAssignOrder.value.length) {
+    const rank = new Map(autoAssignOrder.value.map((id, index) => [String(id), index]))
+    entries.sort((a, b) => {
+      const ra = rank.has(a[0]) ? rank.get(a[0]) : Infinity
+      const rb = rank.has(b[0]) ? rank.get(b[0]) : Infinity
+      return ra === rb ? 0 : ra - rb
+    })
+  }
+
   applying.value = true
   let saved = 0
   const failures = []
@@ -544,6 +582,7 @@ async function applyPending() {
   }
 
   pending.value = {}
+  autoAssignOrder.value = []
   applying.value = false
 
   if (failures.length) {
@@ -672,7 +711,7 @@ onMounted(() => {
             :disabled="autoAssigning || !autoAssignable.length"
             :title="
               autoAssignable.length
-                ? 'Auto-assign non-overdue open tickets (tickets without a group fall back to General)'
+                ? 'Preview auto-assign for non-overdue open tickets, then confirm with Apply changes'
                 : 'No unassigned, non-overdue open tickets to assign'
             "
             @click="runAutoAssign"
@@ -817,5 +856,18 @@ onMounted(() => {
         :total="filteredTickets.length"
       />
     </section>
+
+    <ModalDialog :open="deleteModalOpen" title="Delete tickets" @close="deleteModalOpen = false">
+      <p>Delete {{ selected.length }} selected ticket(s)?</p>
+      <p class="muted small">This cannot be undone.</p>
+      <template #footer>
+        <button class="btn btn-ghost" type="button" :disabled="deleting" @click="deleteModalOpen = false">
+          Cancel
+        </button>
+        <button class="btn btn-danger-solid" type="button" :disabled="deleting" @click="confirmDeleteSelected">
+          {{ deleting ? 'Deleting...' : 'Delete' }}
+        </button>
+      </template>
+    </ModalDialog>
   </div>
 </template>

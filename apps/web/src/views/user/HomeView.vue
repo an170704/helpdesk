@@ -33,7 +33,7 @@ const openTickets = computed(() =>
   tickets.value.filter((t) => t.status === 'pending' || t.status === 'in_progress')
 )
 
-// "X open tickets · latest update 2h ago" on the strip
+
 const latestActivity = computed(() => {
   if (!openTickets.value.length) return ''
   const latest = openTickets.value.reduce((a, b) =>
@@ -69,7 +69,7 @@ const stats = computed(() => {
 const byCategory = computed(() => {
   const map = new Map()
   for (const t of tickets.value) {
-    // Roll subcategories up to their parent for the chart
+
     const name = t.category_parent_name || t.category_name || 'Unclassified'
     map.set(name, (map.get(name) || 0) + 1)
   }
@@ -81,7 +81,7 @@ const byCategory = computed(() => {
 
 const recent = computed(() => tickets.value.slice(0, 5))
 
-// Latest public comment per recent ticket, shown as a snippet in the table
+
 async function loadRecentComments() {
   const list = recent.value
   if (!list.length) {

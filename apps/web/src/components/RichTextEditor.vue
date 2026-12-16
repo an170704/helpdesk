@@ -41,7 +41,7 @@ function uploadImage() {
       quill.insertEmbed(range.index, 'image', data.url)
       quill.setSelection(range.index + 1)
     } catch {
-      /* upload errors are ignored; the user can retry */
+
     }
   }
 

@@ -2,9 +2,9 @@ const pool = require('../../config/db');
 const AppError = require('../../utils/AppError');
 const emailService = require('../email/email.service');
 
-// The notifications table is the per-recipient mail store:
-// ticket/system events land in it via notificationService.createMany,
-// user-to-user mail lands in it via sendMessage below.
+
+
+
 const FOLDERS = ['inbox', 'sent', 'archive', 'spam', 'trash'];
 const MOVE_TARGETS = ['inbox', 'archive', 'spam', 'trash'];
 const MAX_BODY = 10000;
@@ -29,7 +29,7 @@ async function folderCounts(userId) {
   for (const folder of FOLDERS) counts[folder] = { total: 0, unread: 0 };
   for (const row of rows) counts[row.folder] = { total: row.total, unread: row.unread };
 
-  // Trash lists one row per conversation, so count conversations there too.
+
   const trash = await pool.query(
     `SELECT count(*)::int AS total,
             count(*) FILTER (WHERE unread)::int AS unread
@@ -45,8 +45,8 @@ async function folderCounts(userId) {
   return counts;
 }
 
-// Trash shows one row per conversation, represented by its first message
-// (the sender's original mail); opening the row still shows the whole thread.
+
+
 async function listTrashThreads(userId, { q = '', unreadOnly = false, limit = 100 }) {
   const { rows } = await pool.query(
     `SELECT n.id, n.type, n.ticket_id, n.subject, n.message, n.is_read, n.is_starred,
@@ -95,7 +95,7 @@ function collapseThreads(rows) {
     const key = row.thread_id || row.id;
     let thread = threads.get(key);
     if (!thread) {
-      // Rows are newest first, so the first row is the conversation preview.
+
       thread = { ...row, thread_count: 0, thread_ids: [], is_read: true, is_starred: true };
       threads.set(key, thread);
     }
@@ -162,7 +162,7 @@ async function getMessage(userId, id) {
 
   const recipients = await lookup(message.recipient_ids);
   const ccRecipients = await lookup(message.cc_ids);
-  // BCC stays hidden from everyone except the sender's own copy
+
   const bccRecipients = message.sender_id === userId ? await lookup(message.bcc_ids) : [];
 
   return { ...message, recipients, ccRecipients, bccRecipients };
@@ -172,8 +172,8 @@ function idList(value) {
   return [...new Set((Array.isArray(value) ? value : []).map(Number).filter(Number.isInteger))];
 }
 
-// Gmail-style conversation: every message of the thread owned by this user,
-// oldest first; opening the conversation marks it read.
+
+
 async function getThread(userId, id) {
   const { rows: own } = await pool.query(
     'SELECT id, thread_id FROM notifications WHERE id = $1 AND user_id = $2',
@@ -231,8 +231,8 @@ async function sendMessage(userId, { to, cc, bcc, subject, body, threadId, inRep
 
   let thread = null;
   if (threadId != null) {
-    // threadId may be the thread key (the id of another user's copy of the
-    // first message), so match any message of the thread owned by this user.
+
+
     const { rows } = await pool.query(
       `SELECT thread_id, id FROM notifications
        WHERE user_id = $2 AND (id = $1 OR thread_id = $1)
@@ -275,8 +275,8 @@ async function sendMessage(userId, { to, cc, bcc, subject, body, threadId, inRep
     [userId, mailBody, mailSubject, recipientIds, ccIds, bccIds, thread, replyTo]
   );
 
-  // Also deliver the message to each recipient's real mailbox through the
-  // outbox/SMTP pipeline (Mailpit in the demo), not only the in-app inbox.
+
+
   try {
     for (const row of inserted.rows) {
       const recipient = recipientById.get(row.user_id);
@@ -309,7 +309,7 @@ async function updateMessage(userId, id, { folder, isRead, isStarred }) {
       [id, userId]
     );
     if (!current.rows.length) throw new AppError(404, 'Message not found');
-    // Sent copies stay in Sent when the conversation is archived/restored/moved.
+
     if (current.rows[0].folder !== 'sent') {
       sets.push(`folder = $${params.push(folder)}`);
     }

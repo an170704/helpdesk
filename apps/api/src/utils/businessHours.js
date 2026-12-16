@@ -4,7 +4,7 @@ const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-// Default working schedule: Mon-Fri, 08:00-12:00 and 13:00-17:00 (Vietnam time)
+
 const DEFAULT_BUSINESS_HOURS = {
   timezone: 'Asia/Ho_Chi_Minh',
   days: {
@@ -85,7 +85,7 @@ function resolveSchedule(schedule) {
   return schedule && schedule.timezone ? schedule : DEFAULT_BUSINESS_HOURS;
 }
 
-// Checks whether a moment falls inside the working schedule (day + intervals, holidays excluded)
+
 function isWithinBusinessHours(schedule, now = new Date()) {
   const effective = resolveSchedule(schedule);
   if (!isValidTimezone(effective.timezone)) return false;

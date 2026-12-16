@@ -16,8 +16,8 @@ app.listen(PORT, () => {
 
 async function runOverdueEscalation() {
   try {
-    // Demo overdue tickets notify the admin immediately and wait for the
-    // manual Escalate button instead of being auto-escalated by the scheduler.
+
+
     const tickets = await ticketService.escalateOverdueTickets({ excludeDemo: true });
     if (tickets.length) {
       console.log(`Escalated ${tickets.length} overdue ticket(s)`);
@@ -38,7 +38,7 @@ async function runDueSoonReminders() {
   }
 }
 
-// Catch tickets that became overdue while the server was idle, then poll periodically.
+
 setTimeout(runOverdueEscalation, 15000);
 setInterval(runOverdueEscalation, ESCALATION_INTERVAL_MS);
 setTimeout(runDueSoonReminders, 10000);

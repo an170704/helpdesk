@@ -109,8 +109,8 @@ async function main() {
   const demoRequesterId = userMap['user@company.com'] || requesterIds[0];
   const adminId = userMap['admin@company.com'];
 
-  // 54 sample tickets, 31 requesters: every requester gets one ticket, the
-  // demo account gets three, and 21 other requesters get a second ticket.
+
+
   const otherRequesters = shuffle(requesterIds.filter((id) => id !== demoRequesterId));
   const extraCount = Math.max(0, SAMPLES.length - requesterIds.length - 2);
   const creatorPool = shuffle([

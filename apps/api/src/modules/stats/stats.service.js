@@ -11,7 +11,7 @@ function lastMonthLabels(count) {
   return months;
 }
 
-// Labels for every month between a start date and now (capped at 12)
+
 function monthLabelsSince(startDate) {
   const months = [];
   const now = new Date();
@@ -28,7 +28,7 @@ const RANGE_DAYS = new Set(['7', '30', '90']);
 
 async function getStats({ range = 'all' } = {}) {
   const rangeDays = RANGE_DAYS.has(String(range)) ? Number(range) : null;
-  // Whitelisted number interpolated into SQL on purpose; everything else is parameterized
+
   const ticketRange = (alias) =>
     rangeDays ? `${alias}.created_at >= now() - interval '${rangeDays} days'` : 'TRUE';
   const feedbackRange = rangeDays ? `created_at >= now() - interval '${rangeDays} days'` : 'TRUE';
@@ -246,4 +246,25 @@ async function getFeedbackList() {
   });
 }
 
-module.exports = { getStats, getMyStats, getFeedbackList };
+async function getMissedDeadlines() {
+  const { rows } = await pool.query(
+    `SELECT m.id, m.ticket_id, m.agent_id, m.due_at, m.missed_at,
+            u.full_name AS agent_name, u.email AS agent_email,
+            t.subject, t.status, t.priority, t.created_at,
+            c.name AS category_name, cp.name AS category_parent_name,
+            g.name AS group_name,
+            ca.full_name AS current_agent_name,
+            t.assigned_to AS current_agent_id
+     FROM agent_deadline_misses m
+     JOIN tickets t ON t.id = m.ticket_id
+     JOIN users u ON u.id = m.agent_id
+     LEFT JOIN categories c ON c.id = t.category_id
+     LEFT JOIN categories cp ON cp.id = c.parent_id
+     LEFT JOIN groups g ON g.id = t.group_id
+     LEFT JOIN users ca ON ca.id = t.assigned_to
+     ORDER BY m.missed_at DESC, m.id DESC`
+  );
+  return rows;
+}
+
+module.exports = { getStats, getMyStats, getFeedbackList, getMissedDeadlines };

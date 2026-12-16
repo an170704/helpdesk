@@ -15,7 +15,6 @@ function stripHtml(value) {
     .trim();
 }
 
-// Models sometimes wrap JSON in prose or code fences — take the outermost object.
 function parseJsonReply(reply) {
   const start = reply.indexOf('{');
   const end = reply.lastIndexOf('}');
@@ -27,9 +26,6 @@ function parseJsonReply(reply) {
   }
 }
 
-// Asks the configured AI provider to route the issue, then validates the answer
-// against the real group/category catalog. Never auto-applies: the UI shows the
-// result as a dismissable suggestion.
 async function suggestCategory({ subject, description }) {
   const config = await settingService.getChatbotConfig();
   if (!config.apiKey) return { suggestion: null, unavailable: 'not-configured' };
@@ -43,9 +39,6 @@ async function suggestCategory({ subject, description }) {
   const groupById = new Map(groups.map((group) => [group.id, group]));
   const labelByCategory = new Map();
 
-  // Ground the routing in the Knowledge Base: every category carries the KB
-  // articles filed under it, so the model matches the issue against real
-  // knowledge, not just category names.
   const useKb = await settingService.isKbEnabled();
   const articles = useKb ? await kbService.findAllPublished() : [];
   const titlesByCategory = new Map();

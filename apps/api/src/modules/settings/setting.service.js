@@ -21,7 +21,7 @@ const KEY_DEMO_TEST_MODE = 'demo_test_mode';
 
 const DEFAULT_PROVIDER = 'gemini';
 
-// All presets speak the OpenAI-compatible chat completions format
+
 const PROVIDERS = {
   gemini: {
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -86,19 +86,19 @@ async function getChatbotConfig() {
   };
 }
 
-// Chat widget is shown unless the admin explicitly turned it off
+
 async function isChatbotEnabled() {
   const value = await getValue(KEY_CHATBOT_ENABLED);
   return value !== 'false';
 }
 
-// The Knowledge Base is used unless the admin turns it off for ticket-only answers
+
 async function isKbEnabled() {
   const value = await getValue(KEY_CHATBOT_USE_KB);
   return value !== 'false';
 }
 
-// Returns the stored default schedule, or null when it was never customized
+
 async function getDefaultBusinessHours() {
   const raw = await getValue(KEY_DEFAULT_BUSINESS_HOURS);
   if (!raw) return null;

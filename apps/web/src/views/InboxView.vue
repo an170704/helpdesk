@@ -68,7 +68,7 @@ const error = ref('')
 const notice = ref('')
 let timer = null
 
-// Docked composer (Proton-style) for new messages
+
 const composeOpen = ref(false)
 const composeMin = ref(false)
 const composeMax = ref(false)
@@ -84,7 +84,7 @@ const composeInReplyTo = ref(null)
 const sending = ref(false)
 const composeError = ref('')
 
-// Inline reply editor (Gmail-style) at the bottom of the conversation
+
 const inlineOpen = ref(false)
 const inlineMode = ref('reply')
 const inlineTo = ref([])
@@ -156,7 +156,7 @@ function toLine(message) {
   return parts.join(' · ')
 }
 
-// Gmail-style collapsed quote: everything from "On ... wrote:" down
+
 function splitQuote(text) {
   const lines = String(text || '').split('\n')
   const index = lines.findIndex((line) => /^On .+wrote:$/i.test(line.trim()))
@@ -173,7 +173,7 @@ async function loadCounts() {
     counts.value = await getMailFolders()
     inboxStore.setUnread(counts.value.inbox?.unread || 0)
   } catch {
-    // keep previous counts
+
   }
 }
 
@@ -256,7 +256,7 @@ async function applyThreadPatch(patch, { leavesFolder = false } = {}) {
 
 async function toggleStar(message, event) {
   event?.stopPropagation()
-  // Grouped trash rows represent a whole conversation: star every message in it.
+
   const ids = message.thread_ids?.length ? message.thread_ids : [message.id]
   const next = !message.is_starred
   try {
@@ -388,8 +388,8 @@ function openInline(mode) {
     inlineTo.value = []
     inlineSubject.value = /^fwd:/i.test(base.subject) ? base.subject : `Fwd: ${base.subject}`
   } else {
-    // Gmail-style: reply goes to the last sender; if the last message is our
-    // own, reply to the people we sent it to instead.
+
+
     const ids =
       mode === 'replyAll'
         ? [...new Set([base.sender_id, ...(base.recipient_ids || []), ...(base.cc_ids || [])])]
@@ -399,8 +399,8 @@ function openInline(mode) {
     inlineTo.value = ids.filter((id) => id && id !== auth.user?.id)
     inlineSubject.value = /^re:/i.test(base.subject) ? base.subject : `Re: ${base.subject}`
   }
-  // Gmail-style: empty body, quoted history collapsed behind the "..." toggle.
-  // Switching mode on an open draft keeps what was already typed.
+
+
   if (!inlineOpen.value) {
     inlineBody.value = ''
     inlineQuote.value = quotedBody(base)
@@ -416,7 +416,7 @@ function discardInline() {
   inlineModeMenu.value = false
 }
 
-// Pop the inline draft out into the docked composer, keeping thread context.
+
 function popOutInline() {
   const base = lastMsg.value
   const replyLike = inlineMode.value !== 'forward'

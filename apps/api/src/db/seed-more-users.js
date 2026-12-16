@@ -58,7 +58,7 @@ async function main() {
       );
     }
 
-    // Spread the seeded demo tickets across the new employees
+
     const employees = await client.query(
       `SELECT id FROM users WHERE email = ANY($1::text[])`,
       [EMPLOYEES.map(([email]) => email)]

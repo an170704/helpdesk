@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
-import { getTicket, getHistory, getComments, createComment, createFeedback, saveResolution, reopenTicket } from '../../api/tickets'
+import { getTicket, getHistory, getComments, createComment, createFeedback, saveResolution, reopenTicket, requestReopen } from '../../api/tickets'
 import { getArticles } from '../../api/kb'
 import { PRIORITY_BADGE, PRIORITY_LABEL } from '../../utils/status'
 import { formatDate, timeAgo } from '../../utils/format'
@@ -10,6 +10,7 @@ import { sanitizeHtml } from '../../utils/sanitize'
 import StatusBadge from '../../components/StatusBadge.vue'
 import CategoryBadge from '../../components/CategoryBadge.vue'
 import DropdownSelect from '../../components/DropdownSelect.vue'
+import ModalDialog from '../../components/ModalDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,8 +55,11 @@ const savingResolution = ref(false)
 const resolutionError = ref('')
 const resolutionNotice = ref('')
 const reopening = ref(false)
+const reopenModalOpen = ref(false)
 const reopenError = ref('')
 const reopenNotice = ref('')
+
+const reopenPending = computed(() => Boolean(ticket.value?.reopen_requested_at))
 
 const canEditResolution = computed(
   () => isStaff.value && ['resolved', 'closed'].includes(ticket.value?.status)
@@ -153,7 +157,7 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;')
 }
 
-// Comment text is escaped first, then only KB links are turned into anchors
+
 function formatBody(body) {
   return escapeHtml(body).replace(
     /\[([^\]]+)\]\((\/faq\/\d+)\)/g,
@@ -205,9 +209,34 @@ async function loadKb() {
   }
 }
 
-async function onReopen() {
-  if (!window.confirm('Reopen this ticket?')) return
+function onReopen() {
+  reopenError.value = ''
+  reopenNotice.value = ''
+  if (auth.isAdmin) {
+    reopenModalOpen.value = true
+    return
+  }
+  requestReopenTicket()
+}
 
+async function requestReopenTicket() {
+  reopening.value = true
+  reopenError.value = ''
+  reopenNotice.value = ''
+
+  try {
+    const updated = await requestReopen(ticket.value.id)
+    ticket.value = { ...ticket.value, ...updated }
+    reopenNotice.value = 'Reopen request sent to the admin'
+    history.value = await getHistory(ticket.value.id)
+  } catch (err) {
+    reopenError.value = err.response?.data?.message || 'Could not send the reopen request'
+  } finally {
+    reopening.value = false
+  }
+}
+
+async function confirmReopen() {
   reopening.value = true
   reopenError.value = ''
   reopenNotice.value = ''
@@ -216,6 +245,7 @@ async function onReopen() {
     const updated = await reopenTicket(ticket.value.id)
     ticket.value = { ...ticket.value, ...updated }
     reopenNotice.value = 'Ticket reopened'
+    reopenModalOpen.value = false
     history.value = await getHistory(ticket.value.id)
   } catch (err) {
     reopenError.value = err.response?.data?.message || 'Could not reopen the ticket'
@@ -253,7 +283,7 @@ async function refreshComments() {
   try {
     comments.value = await getComments(ticket.value.id)
   } catch {
-    /* keep the current comments on failure */
+
   }
 }
 
@@ -294,10 +324,25 @@ onUnmounted(() => clearInterval(commentsTimer))
       </p>
 
       <div v-if="canReopen" class="reopen-row">
-        <button class="btn btn-ghost btn-small" type="button" :disabled="reopening" @click="onReopen">
-          {{ reopening ? 'Reopening...' : 'Reopen ticket' }}
-        </button>
-        <span class="muted small">Reopens as pending with a fresh SLA deadline.</span>
+        <template v-if="auth.isAdmin">
+          <button class="btn btn-ghost btn-small" type="button" :disabled="reopening" @click="onReopen">
+            {{ reopenPending ? 'Review reopen request' : 'Reopen ticket' }}
+          </button>
+          <span class="muted small">Reopens as pending with a fresh SLA deadline.</span>
+        </template>
+        <template v-else-if="reopenPending">
+          <span class="badge badge-amber">Reopen requested</span>
+          <span class="muted small">Waiting for admin approval.</span>
+        </template>
+        <template v-else>
+          <button class="btn btn-ghost btn-small" type="button" :disabled="reopening" @click="onReopen">
+            {{ reopening ? 'Sending...' : 'Request reopen' }}
+          </button>
+          <span class="muted small">Sends a request to the admin; the ticket reopens after approval.</span>
+        </template>
+        <p v-if="reopenPending && auth.isAdmin" class="muted small">
+          Requested by {{ ticket.reopen_requested_name || 'the requester' }} · {{ formatDate(ticket.reopen_requested_at) }}
+        </p>
         <p v-if="reopenError" class="error">{{ reopenError }}</p>
         <p v-if="reopenNotice" class="notice-ok">{{ reopenNotice }}</p>
       </div>
@@ -505,6 +550,16 @@ onUnmounted(() => clearInterval(commentsTimer))
             <b>{{ entry.actor_name || 'System' }}</b> escalated the ticket
             <span v-if="entry.note" class="muted">— {{ entry.note }}</span>
           </template>
+          <template v-else-if="entry.action === 'unassigned'">
+            <b>{{ entry.actor_name || 'System' }}</b>: {{ entry.note }}
+          </template>
+          <template v-else-if="entry.action === 'deadline_missed'">
+            <b>{{ entry.actor_name || 'System' }}</b>: {{ entry.note }}
+          </template>
+          <template v-else-if="entry.action === 'reopen_requested'">
+            <b>{{ entry.actor_name }}</b> requested to reopen the ticket
+            <span v-if="entry.note" class="muted">— {{ entry.note }}</span>
+          </template>
           <template v-else-if="entry.action === 'reopened'">
             <b>{{ entry.actor_name }}</b> reopened the ticket
             <span v-if="entry.note" class="muted">— {{ entry.note }}</span>
@@ -518,4 +573,21 @@ onUnmounted(() => clearInterval(commentsTimer))
       </ul>
     </template>
   </section>
+
+  <ModalDialog :open="reopenModalOpen" title="Reopen ticket" @close="reopenModalOpen = false">
+    <p>Reopen ticket #{{ ticket?.id }} — {{ ticket?.subject }}?</p>
+    <p v-if="reopenPending" class="muted small">
+      Requested by {{ ticket.reopen_requested_name || 'the requester' }}.
+    </p>
+    <p class="muted small">The ticket will return to Pending with a fresh SLA deadline.</p>
+    <p v-if="reopenError" class="error">{{ reopenError }}</p>
+    <template #footer>
+      <button class="btn btn-ghost" type="button" :disabled="reopening" @click="reopenModalOpen = false">
+        Cancel
+      </button>
+      <button class="btn" type="button" :disabled="reopening" @click="confirmReopen">
+        {{ reopening ? 'Reopening...' : 'Reopen ticket' }}
+      </button>
+    </template>
+  </ModalDialog>
 </template>

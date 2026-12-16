@@ -90,6 +90,12 @@ const routes = [
         meta: { roles: ['admin'] },
       },
       {
+        path: 'missed-deadlines',
+        name: 'missed-deadlines',
+        component: () => import('../views/admin/MissedDeadlinesView.vue'),
+        meta: { roles: ['admin'] },
+      },
+      {
         path: 'admin/tickets/new',
         name: 'admin-ticket-create',
         component: () => import('../views/admin/AdminCreateTicketView.vue'),

@@ -24,6 +24,7 @@ const groups = ref([])
 const stats = ref(null)
 const recentCreated = ref([])
 const recentAssigned = ref([])
+const missedDeadlines = ref([])
 const activeTab = ref('details')
 
 const savingDetails = ref(false)
@@ -60,6 +61,10 @@ const groupOptions = computed(() => groups.value.map((group) => ({ id: group.id,
 
 const showAssignedTab = computed(
   () => user.value && (user.value.role === 'technician' || stats.value?.assignedTotal > 0)
+)
+
+const showMissedTab = computed(
+  () => user.value && (user.value.role === 'technician' || missedDeadlines.value.length > 0)
 )
 
 const activeTickets = computed(() =>
@@ -112,6 +117,7 @@ async function load() {
     stats.value = data.stats
     recentCreated.value = data.recentCreated
     recentAssigned.value = data.recentAssigned
+    missedDeadlines.value = data.missedDeadlines || []
     syncDetailForm()
 
     if (route.query.tab === 'details') activeTab.value = 'details'
@@ -260,6 +266,13 @@ onMounted(load)
               >
                 Assigned tickets ({{ recentAssigned.length }})
               </button>
+              <button
+                v-if="showMissedTab"
+                :class="{ active: activeTab === 'missed' }"
+                @click="activeTab = 'missed'"
+              >
+                Missed deadlines ({{ missedDeadlines.length }})
+              </button>
             </div>
 
             <template v-if="activeTab === 'details'">
@@ -326,6 +339,50 @@ onMounted(load)
                   <button class="btn btn-ghost" type="button" @click="activeTab = 'created'">Cancel</button>
                 </div>
               </form>
+            </template>
+
+            <template v-else-if="activeTab === 'missed'">
+              <p v-if="!missedDeadlines.length" class="muted">No missed deadlines.</p>
+
+              <div v-else class="table-wrap member-history-view">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Subject</th>
+                      <th>Status</th>
+                      <th>Priority</th>
+                      <th>Category</th>
+                      <th>Due</th>
+                      <th>Missed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="item in missedDeadlines"
+                      :key="item.id"
+                      class="row-link"
+                      @click="router.push(`/tickets/${item.ticket_id}`)"
+                    >
+                      <td class="mono">{{ item.ticket_id }}</td>
+                      <td>{{ item.subject }}</td>
+                      <td>
+                        <span class="status-text" :class="`status-${item.status}`">
+                          <span class="status-dot"></span>{{ STATUS_LABEL[item.status] || item.status }}
+                        </span>
+                      </td>
+                      <td>
+                        <span class="priority-text" :class="`priority-${item.priority}`">
+                          {{ PRIORITY_LABEL[item.priority] }}
+                        </span>
+                      </td>
+                      <td><span class="category-text">{{ formatCategory(item) }}</span></td>
+                      <td class="muted small">{{ formatDate(item.due_at) }}</td>
+                      <td class="muted small">{{ formatDate(item.missed_at) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </template>
 
             <template v-else>
@@ -398,6 +455,11 @@ onMounted(load)
           <div v-if="stats.assignedTotal > 0" class="detail-block">
             <span class="detail-label">Assigned tickets</span>
             <span>{{ stats.assignedTotal }}</span>
+          </div>
+
+          <div v-if="missedDeadlines.length" class="detail-block">
+            <span class="detail-label">Missed deadlines</span>
+            <span>{{ missedDeadlines.length }}</span>
           </div>
 
           <div v-if="stats.csat.total" class="detail-block">

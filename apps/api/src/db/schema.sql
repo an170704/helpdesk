@@ -241,3 +241,33 @@ CREATE TABLE email_inbound (
 
 CREATE INDEX idx_email_inbound_ticket ON email_inbound (ticket_id);
 CREATE INDEX idx_email_inbound_created ON email_inbound (created_at DESC, id DESC);
+
+CREATE TABLE ticket_reopen_requests (
+  id           SERIAL PRIMARY KEY,
+  ticket_id    INT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  requested_by INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status       VARCHAR(20) NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at  TIMESTAMPTZ,
+  resolved_by  INT REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE UNIQUE INDEX idx_reopen_requests_pending
+  ON ticket_reopen_requests(ticket_id)
+  WHERE status = 'pending';
+
+CREATE INDEX idx_reopen_requests_ticket ON ticket_reopen_requests(ticket_id);
+
+CREATE TABLE agent_deadline_misses (
+  id        SERIAL PRIMARY KEY,
+  ticket_id INT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  agent_id  INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  due_at    TIMESTAMPTZ NOT NULL,
+  missed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (ticket_id, agent_id, due_at)
+);
+
+CREATE INDEX idx_deadline_misses_agent ON agent_deadline_misses(agent_id);
+CREATE INDEX idx_deadline_misses_ticket ON agent_deadline_misses(ticket_id);
+CREATE INDEX idx_deadline_misses_missed ON agent_deadline_misses(missed_at DESC, id DESC);

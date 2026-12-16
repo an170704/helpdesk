@@ -77,7 +77,7 @@ async function findForUser(userId) {
   return { notifications: rows, unread: countRows[0].unread };
 }
 
-// Inbox view: messages joined with ticket subjects, grouped client-side into threads
+
 async function findInbox(userId) {
   const { rows } = await pool.query(
     `SELECT n.id, n.type, n.ticket_id, n.message, n.is_read, n.created_at,

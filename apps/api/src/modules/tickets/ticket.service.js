@@ -5,14 +5,27 @@ const notificationService = require('../notifications/notification.service');
 const groupService = require('../groups/group.service');
 const { ALLOWED_TRANSITIONS, SLA_HOURS } = require('./ticket.constants');
 
-// Shared SELECT: joins categories, assigned technician, group and creator names
+
 const TICKET_SELECT = `
   SELECT t.*, c.name AS category_name,
          cp.name AS category_parent_name,
          au.full_name AS assigned_name,
          gg.name AS group_name,
          cu.full_name AS created_by_name,
-         cu.avatar_url AS created_by_avatar
+         cu.avatar_url AS created_by_avatar,
+         (SELECT rr.created_at
+          FROM ticket_reopen_requests rr
+          WHERE rr.ticket_id = t.id AND rr.status = 'pending'
+          ORDER BY rr.id DESC LIMIT 1) AS reopen_requested_at,
+         (SELECT rr.requested_by
+          FROM ticket_reopen_requests rr
+          WHERE rr.ticket_id = t.id AND rr.status = 'pending'
+          ORDER BY rr.id DESC LIMIT 1) AS reopen_requested_by,
+         (SELECT ru.full_name
+          FROM ticket_reopen_requests rr
+          JOIN users ru ON ru.id = rr.requested_by
+          WHERE rr.ticket_id = t.id AND rr.status = 'pending'
+          ORDER BY rr.id DESC LIMIT 1) AS reopen_requested_name
   FROM tickets t
   LEFT JOIN categories c ON c.id = t.category_id
   LEFT JOIN categories cp ON cp.id = c.parent_id
@@ -119,6 +132,46 @@ async function findAllForTechnician(userId) {
   return rows;
 }
 
+async function wasAssignedBeforeDue(client, ticketId, dueAt) {
+  const { rows } = await client.query(
+    `SELECT created_at
+     FROM ticket_history
+     WHERE ticket_id = $1 AND action = 'assigned'
+     ORDER BY created_at DESC, id DESC
+     LIMIT 1`,
+    [ticketId]
+  );
+  if (!rows[0]) return true;
+  return new Date(rows[0].created_at).getTime() <= new Date(dueAt).getTime();
+}
+
+async function recordDeadlineMiss(client, ticket, agentId, actorId) {
+  if (!agentId || !ticket.due_at) return false;
+  if (new Date(ticket.due_at).getTime() >= Date.now()) return false;
+  if (!(await wasAssignedBeforeDue(client, ticket.id, ticket.due_at))) return false;
+
+  const inserted = await client.query(
+    `INSERT INTO agent_deadline_misses (ticket_id, agent_id, due_at)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (ticket_id, agent_id, due_at) DO NOTHING
+     RETURNING id`,
+    [ticket.id, agentId, ticket.due_at]
+  );
+  if (!inserted.rows[0]) return false;
+
+  const agentResult = await client.query(
+    'SELECT full_name FROM users WHERE id = $1',
+    [agentId]
+  );
+  const agentName = agentResult.rows[0]?.full_name || 'Agent';
+  await client.query(
+    `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
+     VALUES ($1, $2, 'deadline_missed', $3)`,
+    [ticket.id, actorId, `${agentName} missed the deadline`]
+  );
+  return true;
+}
+
 async function updateStatus({ ticketId, actorId, actorRole, status, note }) {
   const ticket = await withTransaction(async (client) => {
     const { rows } = await client.query(
@@ -135,7 +188,7 @@ async function updateStatus({ ticketId, actorId, actorRole, status, note }) {
       throw new AppError(400, `Ticket is already "${status}"`);
     }
 
-    // Admins may set any status (including reopening); technicians follow the forward-only flow
+
     if (actorRole !== 'admin') {
       if (status === 'closed') {
         throw new AppError(403, 'Only admins can close tickets');
@@ -148,6 +201,10 @@ async function updateStatus({ ticketId, actorId, actorRole, status, note }) {
           `Cannot change status from "${current.status}" to "${status}"`
         );
       }
+    }
+
+    if (current.assigned_to) {
+      await recordDeadlineMiss(client, current, current.assigned_to, actorId);
     }
 
     const finishedAt = new Date();
@@ -260,6 +317,7 @@ async function escalateOverdueTickets({ actorId = null, excludeDemo = false } = 
         : 5;
 
     for (const ticket of rows) {
+      await recordDeadlineMiss(client, ticket, ticket.assigned_to, actorId);
       await client.query(
         `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
          VALUES ($1, $2, 'escalated', $3)`,
@@ -328,6 +386,15 @@ async function escalateOverdueTickets({ actorId = null, excludeDemo = false } = 
       );
       await client.query(
         `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
+         VALUES ($1, $2, 'unassigned', $3)`,
+        [
+          ticket.id,
+          actorId,
+          `${oldAgent?.full_name || 'Previous agent'} did not complete this ticket (reassigned) — overdue`,
+        ]
+      );
+      await client.query(
+        `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
          VALUES ($1, $2, 'assigned', $3)`,
         [
           ticket.id,
@@ -383,6 +450,72 @@ async function escalateOverdueTickets({ actorId = null, excludeDemo = false } = 
   return escalated;
 }
 
+async function requestReopen({ ticketId, actorId, actorRole }) {
+  const requested = await withTransaction(async (client) => {
+    const { rows } = await client.query(
+      'SELECT * FROM tickets WHERE id = $1 FOR UPDATE',
+      [ticketId]
+    );
+    const current = rows[0];
+    if (!current) {
+      throw new AppError(404, 'Ticket not found');
+    }
+    if (!['resolved', 'closed'].includes(current.status)) {
+      throw new AppError(400, 'Only resolved or closed tickets can be reopened');
+    }
+
+    if (actorRole !== 'admin') {
+      if (current.created_by !== actorId) {
+        throw new AppError(403, 'You can only request to reopen your own tickets');
+      }
+      const finishedAt = current.closed_at || current.resolved_at;
+      const reopenWindowMs = 7 * 24 * 60 * 60 * 1000;
+      if (finishedAt && Date.now() - new Date(finishedAt).getTime() > reopenWindowMs) {
+        throw new AppError(400, 'This ticket can no longer be reopened (7-day window)');
+      }
+    }
+
+    const existing = await client.query(
+      "SELECT id FROM ticket_reopen_requests WHERE ticket_id = $1 AND status = 'pending' LIMIT 1",
+      [ticketId]
+    );
+    if (existing.rows[0]) {
+      throw new AppError(400, 'A reopen request is already pending for this ticket');
+    }
+
+    const requestResult = await client.query(
+      'INSERT INTO ticket_reopen_requests (ticket_id, requested_by) VALUES ($1, $2) RETURNING id',
+      [ticketId, actorId]
+    );
+
+    await client.query(
+      `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
+       VALUES ($1, $2, 'reopen_requested', $3)`,
+      [ticketId, actorId, `Requested to reopen from ${current.status}`]
+    );
+
+    const userResult = await client.query('SELECT full_name FROM users WHERE id = $1', [actorId]);
+    return {
+      ticket: current,
+      requestId: requestResult.rows[0].id,
+      requesterName: userResult.rows[0]?.full_name || 'Requester',
+    };
+  });
+
+  const adminIds = await notificationService.getAdminIds(actorId);
+  if (adminIds.length) {
+    await notificationService.createMany(adminIds, {
+      type: 'reopen_request',
+      ticketId,
+      message: `${requested.requesterName} requested to reopen ticket #${ticketId}: ${requested.ticket.subject}`,
+      subject: `Reopen request: #${ticketId} ${requested.ticket.subject}`,
+      senderId: actorId,
+    });
+  }
+
+  return findById(ticketId);
+}
+
 async function reopenTicket({ ticketId, actorId, actorRole }) {
   const updated = await withTransaction(async (client) => {
     const { rows } = await client.query(
@@ -428,6 +561,13 @@ async function reopenTicket({ ticketId, actorId, actorRole }) {
       `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
        VALUES ($1, $2, 'reopened', $3)`,
       [ticketId, actorId, `Reopened from ${current.status}`]
+    );
+
+    await client.query(
+      `UPDATE ticket_reopen_requests
+       SET status = 'approved', resolved_at = now(), resolved_by = $2
+       WHERE ticket_id = $1 AND status = 'pending'`,
+      [ticketId, actorId]
     );
 
     return updatedRows[0];
@@ -500,7 +640,7 @@ async function updatePriority({ ticketId, actorId, priority }) {
       throw new AppError(400, `Priority is already "${priority}"`);
     }
 
-    // Recalculate the SLA deadline from the moment the ticket was created
+
     const dueAt = new Date(new Date(current.created_at).getTime() + SLA_HOURS[priority] * 3600000);
 
     const { rows: updatedRows } = await client.query(
@@ -604,7 +744,7 @@ async function assignTicket({ ticketId, actorId, assignedTo, groupId }) {
       technician = tech;
     }
 
-    // Manual assignment must respect the agent's open-ticket capacity too.
+
     if (technician && assignedTo !== ticket.assigned_to) {
       const capacity = (
         await client.query(
@@ -663,21 +803,60 @@ async function assignTicket({ ticketId, actorId, assignedTo, groupId }) {
       );
     }
 
+    const previousAssigneeId = ticket.assigned_to;
+    let previousAgent = null;
+    if (previousAssigneeId != null) {
+      const previousResult = await client.query(
+        'SELECT full_name FROM users WHERE id = $1',
+        [previousAssigneeId]
+      );
+      previousAgent = previousResult.rows[0] || null;
+    }
+
+    const assigneeChanged =
+      assignedTo !== undefined &&
+      String(nextAssignedTo ?? '') !== String(previousAssigneeId ?? '');
+
+    if (
+      assigneeChanged &&
+      previousAssigneeId != null &&
+      !['resolved', 'closed'].includes(ticket.status)
+    ) {
+      const overdue = ticket.due_at && new Date(ticket.due_at).getTime() < Date.now();
+      const assignedBeforeDue =
+        overdue && (await wasAssignedBeforeDue(client, ticketId, ticket.due_at));
+      if (overdue) {
+        await recordDeadlineMiss(client, ticket, previousAssigneeId, actorId);
+      }
+      const reason = nextAssignedTo == null ? 'unassigned' : 'reassigned';
+      const overdueSuffix = assignedBeforeDue ? ' — overdue' : '';
+      await client.query(
+        `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
+         VALUES ($1, $2, 'unassigned', $3)`,
+        [
+          ticketId,
+          actorId,
+          `${previousAgent?.full_name || 'Previous agent'} did not complete this ticket (${reason})${overdueSuffix}`,
+        ]
+      );
+    }
+
     const changes = [];
-    if (assignedTo !== undefined) {
-      changes.push(technician ? `assigned to ${technician.full_name}` : 'assignment removed');
+    if (assignedTo !== undefined && nextAssignedTo != null) {
+      changes.push(`assigned to ${technician.full_name}`);
     }
     if (groupId !== undefined) {
       changes.push(group ? `group: ${group.name}` : 'group removed');
     }
 
-    const note = changes.length ? changes.join(', ') : null;
-
-    await client.query(
-      `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
-       VALUES ($1, $2, 'assigned', $3)`,
-      [ticketId, actorId, note]
-    );
+    if (changes.length) {
+      const note = changes.join(', ');
+      await client.query(
+        `INSERT INTO ticket_history (ticket_id, actor_id, action, note)
+         VALUES ($1, $2, 'assigned', $3)`,
+        [ticketId, actorId, note]
+      );
+    }
 
     return updatedRows[0];
   });
@@ -693,7 +872,7 @@ async function assignTicket({ ticketId, actorId, assignedTo, groupId }) {
   }
 
   if (groupId !== undefined && updated.group_id && !updated.assigned_to) {
-    // Routed to a group without an individual assignee: notify that group's technicians
+
     const memberIds = await groupService.findMemberIds(updated.group_id);
     await notificationService.createMany(
       memberIds.filter((id) => id !== actorId),
@@ -722,6 +901,23 @@ async function findRecent({ createdBy, assignedTo, limit = 10 }) {
   const { rows } = await pool.query(
     `${TICKET_SELECT} WHERE ${column} = $1 ORDER BY t.created_at DESC LIMIT $2`,
     [value, limit]
+  );
+  return rows;
+}
+
+async function findMissedDeadlinesByAgent(agentId) {
+  const { rows } = await pool.query(
+    `SELECT m.id, m.ticket_id, m.due_at, m.missed_at,
+            t.subject, t.status, t.priority,
+            c.name AS category_name,
+            cp.name AS category_parent_name
+     FROM agent_deadline_misses m
+     JOIN tickets t ON t.id = m.ticket_id
+     LEFT JOIN categories c ON c.id = t.category_id
+     LEFT JOIN categories cp ON cp.id = c.parent_id
+     WHERE m.agent_id = $1
+     ORDER BY m.missed_at DESC, m.id DESC`,
+    [agentId]
   );
   return rows;
 }
@@ -758,6 +954,7 @@ module.exports = {
   findAllForTechnician,
   updateStatus,
   escalateOverdueTickets,
+  requestReopen,
   reopenTicket,
   saveResolution,
   updatePriority,
@@ -767,5 +964,6 @@ module.exports = {
   deleteTicket,
   findRecent,
   findHistory,
+  findMissedDeadlinesByAgent,
   findAttachments,
 };

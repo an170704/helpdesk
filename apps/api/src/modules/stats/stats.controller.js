@@ -15,4 +15,9 @@ async function getFeedbackList(req, res) {
   res.json({ feedback });
 }
 
-module.exports = { getStats, getMyStats, getFeedbackList };
+async function getMissedDeadlines(req, res) {
+  const deadlines = await statsService.getMissedDeadlines();
+  res.json({ deadlines });
+}
+
+module.exports = { getStats, getMyStats, getFeedbackList, getMissedDeadlines };

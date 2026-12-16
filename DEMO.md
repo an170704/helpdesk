@@ -215,7 +215,7 @@ CLI due-soon chỉ gửi nhắc một lần cho mỗi ticket. Muốn chạy lạ
 
 How is this different from commercial helpdesk products?
 
-> "Commercial tools do a lot more than this. My project focuses on two simple things: assigning tickets based on how busy each agent is—manual, round-robin or load-based—and a HelpBot that answers from our Knowledge Base and resolved tickets, not from the internet."
+> "Commercial tools do a lot more than this. My project focuses on two simple things: ticket assignment that respects each agent's capacity, and a HelpBot that answers from the Knowledge Base and resolved tickets. The LLM is also used on the requester side to suggest a category, so the requester does not have to understand the whole category tree."
 
 Round-robin and load-based are not new ideas. What is the contribution?
 
@@ -240,7 +240,7 @@ If two agents receive the same ticket, what happens?
 
 How much of the code was written with AI?
 
-> "I used AI as a coding assistant. I set the requirements, tested every flow, and had it fix what failed. The product decisions are mine—for example, the category suggestion uses the existing groups, categories and Knowledge Base articles, and the requester can still choose manually. There are also some QoL touches AI wouldn't think of, like showing each agent's current ticket count in the assign dropdown, and making dashboard tiles clickable shortcuts to the filtered ticket queue."
+> "Uhh, I used AI as a coding assistant. The AI often got things wrong, and sometimes it made mistakes, so I had to test every feature I asked for and tell it what to fix. The AI also doesn't usually think of small quality-of-life details, like showing each agent's current ticket count in the assign dropdown, or suggesting a category for the requester. Those decisions were mine."
 
 Does the logic match real-world helpdesk practice?
 

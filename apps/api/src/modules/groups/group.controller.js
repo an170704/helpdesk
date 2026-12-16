@@ -115,7 +115,7 @@ async function setBusinessHours(req, res) {
 
   const schedule = req.body ? req.body.business_hours : undefined;
 
-  // null = clear the custom schedule and fall back to the workspace default
+
   if (schedule === null) {
     await groupService.setBusinessHours(id, null);
     return res.json({ business_hours: null });

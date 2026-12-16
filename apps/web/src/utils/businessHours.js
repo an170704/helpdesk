@@ -24,7 +24,7 @@ export const DEFAULT_BUSINESS_HOURS = {
   holidays: [],
 }
 
-// Always returns a complete schedule with every day key and cloned intervals
+
 export function normalizeSchedule(schedule) {
   const days = {}
   for (const key of DAY_KEYS) {

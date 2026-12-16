@@ -28,7 +28,7 @@ let refreshTimer = null
 let tickTimer = null
 
 const updatedLabel = computed(() => {
-  // touch the tick so the label re-renders over time
+
   void nowTick.value
   return lastUpdated.value ? timeAgo(lastUpdated.value) : ''
 })
@@ -125,7 +125,7 @@ const horizontalOptions = {
 
 onMounted(() => {
   load()
-  // Keep the dashboard fresh for ops-room screens; skip hidden tabs
+
   refreshTimer = setInterval(() => {
     if (document.visibilityState === 'visible') load()
   }, 60000)
@@ -232,7 +232,10 @@ function openRequester(requester) {
         <div class="card dash-card" role="link" tabindex="0" @click="router.push('/admin?status=open&overdue=1')" @keyup.enter="router.push('/admin?status=open&overdue=1')">
           <div class="card-head">
             <h3>Overdue tickets</h3>
-            <router-link to="/admin?status=open&overdue=1" class="link" @click.stop>View all</router-link>
+            <div class="overdue-links">
+              <router-link to="/missed-deadlines" class="link" @click.stop>Missed deadlines</router-link>
+              <router-link to="/admin?status=open&overdue=1" class="link" @click.stop>View all</router-link>
+            </div>
           </div>
           <p v-if="!stats.overdueList.length" class="muted">Nothing overdue. Great job!</p>
           <ul v-else class="rank-list overdue-list">
@@ -372,6 +375,12 @@ function openRequester(requester) {
 
 .requester-row:hover {
   background: #f7f9ff;
+}
+
+.overdue-links {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .dash-card {

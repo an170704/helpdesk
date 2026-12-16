@@ -12,3 +12,7 @@ export function getMyStats() {
 export function getFeedbackList() {
   return api.get('/stats/feedback').then((res) => res.data.feedback)
 }
+
+export function getMissedDeadlines() {
+  return api.get('/stats/missed-deadlines').then((res) => res.data.deadlines)
+}

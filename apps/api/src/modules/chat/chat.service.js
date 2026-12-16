@@ -27,7 +27,7 @@ const STOPWORDS = new Set([
   'need', 'please', 'help', 'down', 'put', 'make', 'way', 'thing', 'things',
 ]);
 
-// Fallback models per provider, tried when the configured model is missing or overloaded
+
 const FALLBACK_MODELS = {
   gemini: ['gemini-3.8-flash', 'gemini-3.5-flash'],
 };
@@ -129,8 +129,8 @@ function redact(value) {
     .replace(/\b\d{9,11}\b/g, '[phone]');
 }
 
-// Loads the published Knowledge Base plus resolved tickets shared with HelpBot,
-// then picks the most relevant articles/cases for the question.
+
+
 async function buildContext(question, { useKb = true } = {}) {
   const words = keywords(question);
 
@@ -304,7 +304,7 @@ function providerError(data, status) {
 }
 
 async function callProvider({ provider, baseUrl, apiKey }, messages, model) {
-  // DeepSeek V4 defaults to thinking mode (slow, extra tokens) — disable it for a support bot
+
   const payload = { model, messages };
   if (provider === 'deepseek') {
     payload.thinking = { type: 'disabled' };
@@ -372,7 +372,7 @@ async function persistMessage({ userId, sessionId, role, content, model = null }
       [userId, sessionId, role, String(content || ''), model]
     );
   } catch (err) {
-    // Chat must keep working even if transcript storage is unavailable.
+
     console.error('Could not persist chat message:', err.message);
   }
 }
@@ -469,7 +469,7 @@ async function ask({ question, history = [], userId = null, sessionId = null }) 
         return { reply, model, session_id: activeSessionId };
       } catch (err) {
         lastError = err;
-        // Retry transient errors once on the same model, then move on to the fallback model
+
         if (!TRANSIENT_STATUS.has(err.status)) break;
         if (attempt === 0) {
           await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));

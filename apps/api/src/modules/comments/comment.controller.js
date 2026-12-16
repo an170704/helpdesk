@@ -78,13 +78,13 @@ async function createComment(req, res) {
     );
 
     if (!ticket.assigned_to && ticket.group_id) {
-      // Unassigned but routed to a group: notify the technicians of that group
+
       const memberIds = await groupService.findMemberIds(ticket.group_id);
       for (const memberId of memberIds) {
         if (memberId !== req.user.id) recipients.add(memberId);
       }
     } else if (!ticket.assigned_to) {
-      // Nobody is working on it and no group routes it: notify the admins
+
       const adminIds = await notificationService.getAdminIds(req.user.id);
       for (const adminId of adminIds) recipients.add(adminId);
     }

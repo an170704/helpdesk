@@ -159,7 +159,7 @@ onMounted(async () => {
     groups.value = g
     categories.value = c
 
-    // Preselect the contact when opened from a member profile
+
     const contactId = Number(route.query.contact)
     if (contactId) {
       const found = users.value.find((user) => user.id === contactId)

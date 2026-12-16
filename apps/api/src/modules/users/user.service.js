@@ -264,7 +264,7 @@ async function findTechnicians() {
   return rows;
 }
 
-// Lightweight directory for the internal mail compose picker (all roles)
+
 async function findDirectory() {
   const { rows } = await pool.query(
     `SELECT id, full_name, email, role

@@ -239,8 +239,8 @@ async function listEmailOutbox(req, res) {
 }
 
 async function processEmailQueue(req, res) {
-  // Manual "Process pending now" drains the queue in batches so operators are
-  // not limited to one 50-message page per click.
+
+
   let sent = 0;
   let failed = 0;
   for (let i = 0; i < 20; i++) {

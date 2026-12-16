@@ -8,7 +8,7 @@ const props = defineProps({
   categories: { type: Array, default: () => [] },
   placeholder: { type: String, default: 'Select...' },
   allowGroup: { type: Boolean, default: false },
-  // AI recommendation, shown faded until the user accepts or dismisses it
+
   suggestion: { type: String, default: '' },
   suggestLoading: { type: Boolean, default: false },
   suggestReason: { type: String, default: '' },
@@ -168,8 +168,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
   </div>
 </template>
 
-<!-- Layout-critical rules live with the component so they can never drift
-     apart from the template (global stylesheet updates may lag in dev). -->
+
+
 <style scoped>
 .cat-select-trigger > span:first-child {
   flex: 0 1 auto;
@@ -193,8 +193,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
   flex: 0 0 auto;
 }
 
-/* Accept/dismiss sit right after the suggestion text, not pinned to the
-   far edge of a wide field. */
+
+
 .cat-suggest-actions {
   display: flex;
   gap: 2px;

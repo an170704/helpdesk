@@ -56,7 +56,7 @@ watch([statusFilter, sortOrder, searchQuery], () => {
   page.value = 1
 })
 
-// Keep the URL in sync so going back from a ticket restores the same page and filters
+
 watch([statusFilter, sortOrder, searchQuery, page, pageSize], () => {
   router.replace({
     query: {
